@@ -1,5 +1,7 @@
 # NightMaster
 
+**▶ Отвори приложението: https://unholyhub.github.io/nightmaster/**
+
 Помощник на водещия за игрите „Wolfed“ и „Върколаци: Нощта на вампирите“.
 Чист HTML, CSS и JavaScript, без build стъпка и без сървър.
 
