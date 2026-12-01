@@ -177,3 +177,26 @@ export function playerStats(st, id) {
     opposed,
   };
 }
+
+// Дамата от езерото: по една проверка след приключена 2-ра, 3-та и 4-та мисия (общо три).
+export function ladyState(st) {
+  const done = missions(st).filter(Boolean).length;
+  const used = st.lady.length;
+  const allowed = Math.min(Math.max(done - 1, 0), 3);
+  const n = st.players.length;
+  const last = st.lady[used - 1];
+  return {
+    available: !status(st) && used < allowed,
+    after: used < 3 ? used + 2 : null, // след коя мисия е следващата проверка
+    holder: last ? last.to : (st.firstLeader - 1 + n) % n, // в началото е вдясно от първия лидер
+    fixed: used > 0,
+    held: st.lady.flatMap((l) => [l.from, l.to]),
+  };
+}
+
+export function addLady(st, from, to, said) {
+  const x = ladyState(st);
+  if (!x.available || from === to || x.held.includes(to) || (x.fixed && from !== x.holder)) return false;
+  st.lady.push({ from, to, said });
+  return true;
+}

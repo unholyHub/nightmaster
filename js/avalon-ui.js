@@ -90,13 +90,23 @@ export function createAvalon(ctx) {
     const s = st();
     if (!s.opts.lady) return '';
     const names = s.players.map((p) => p.name);
-    const draft = (ui().lady ||= { from: '', to: '', said: '' });
-    return `<h3>🌊 Дамата от езерото</h3>
-      <ul class="list">${s.lady.map((l, i) => `<li><span>${label(l.from)} провери ${label(l.to)}${l.said ? ` и каза: <b>${MARKS[l.said]}</b>` : ''}</span>${btn('avLadyRemove', '✕', 'small', i)}</li>`).join('')}</ul>
-      <label class="field">Кой проверява<select data-change="avLady" data-arg="from">${playerOptions(names, draft.from, 'избери…')}</select></label>
-      <label class="field">Кого<select data-change="avLady" data-arg="to">${playerOptions(names, draft.to, 'избери…')}</select></label>
+    const x = V.ladyState(s);
+    // Само последната проверка може да се изтрие, за да остане веригата вярна.
+    const done = `<h3>🌊 Дамата от езерото</h3>
+      <ul class="list">${s.lady.map((l, i) => `<li><span>${label(l.from)} провери ${label(l.to)}${l.said ? ` и каза: <b>${MARKS[l.said]}</b>` : ''}</span>${i === s.lady.length - 1 ? btn('avLadyRemove', '✕', 'small', i) : ''}</li>`).join('')}</ul>`;
+    if (!x.available) {
+      const wait = !V.status(s) && x.after ? `Следващата проверка е след приключена мисия ${x.after}.` : 'Няма повече проверки.';
+      return `${done}<p class="muted">Дамата е у <b>${label(x.holder)}</b>. ${wait}</p>`;
+    }
+    const draft = (ui().lady ||= { from: null, to: '', said: '' });
+    const from = x.fixed ? x.holder : Number(draft.from ?? x.holder);
+    const targets = ids().filter((id) => id !== from && !x.held.includes(id));
+    const ready = draft.to !== '' && targets.includes(Number(draft.to));
+    return `${done}
+      ${x.fixed ? `<p>Проверява: <b>${label(from)}</b></p>` : `<label class="field">Кой държи Дамата<select data-change="avLady" data-arg="from">${playerOptions(names, from)}</select></label>`}
+      <label class="field">Кого проверява<select data-change="avLady" data-arg="to"><option value="">избери…</option>${targets.map((id) => `<option value="${id}" ${String(draft.to) === String(id) ? 'selected' : ''}>${label(id)}</option>`).join('')}</select></label>
       <label class="field">Какво обяви<select data-change="avLady" data-arg="said">${['', 'good', 'evil'].map((k) => `<option value="${k}" ${draft.said === k ? 'selected' : ''}>${k ? MARKS[k] : 'нищо'}</option>`).join('')}</select></label>
-      ${btn('avLadyAdd', 'Запиши проверката', '', '', draft.from === '' || draft.to === '' || draft.from === draft.to)}`;
+      ${btn('avLadyAdd', 'Запиши проверката', '', '', !ready)}`;
   }
 
   const gameTab = () => `${entry()}${roundList()}${ladySection()}
@@ -179,7 +189,7 @@ export function createAvalon(ctx) {
     },
     avLadyAdd() {
       const { from, to, said } = ui().lady;
-      change((s) => s.lady.push({ from: +from, to: +to, said }));
+      change((s) => V.addLady(s, Number(from ?? V.ladyState(s).holder), +to, said));
       ui().lady = null;
     },
     avLadyRemove(i) { change((s) => s.lady.splice(+i, 1)); },

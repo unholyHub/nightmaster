@@ -59,3 +59,17 @@ test('composition and reveal script', () => {
   assert.equal(V.composition(5, { mordred: true, morgana: true }).valid, false);
   assert.ok(!V.revealScript(V.defaultOptions()).join(' ').includes('Пърсивал'));
 });
+
+test('lady of the lake only after missions 2, 3 and 4', () => {
+  const st = game(7, { lady: true });
+  assert.equal(V.addLady(st, 6, 1, ''), false);
+  add(st, true, 0);
+  assert.equal(V.ladyState(st).available, false);
+  add(st, true, 1);
+  assert.ok(V.addLady(st, 6, 1, 'good'));
+  assert.equal(V.ladyState(st).available, false); // една на мисия
+  add(st, true, 0);
+  assert.equal(V.addLady(st, 1, 6, ''), false); // вече е държал Дамата
+  assert.equal(V.addLady(st, 2, 3, ''), false); // не е у него
+  assert.ok(V.addLady(st, 1, 3, 'evil'));
+});
