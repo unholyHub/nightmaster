@@ -84,3 +84,8 @@ details{padding:6px 0}summary{cursor:pointer}
 .mark-evil{border-left:6px solid var(--danger)!important}
 .player{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px;margin-top:10px}
 .player textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.ico{width:1.25em;height:1.25em;vertical-align:-0.3em}
+.vote{display:block;margin-top:4px}.vote .ico{width:30px;height:30px}
+.quest b .ico{width:30px;height:30px;vertical-align:middle}
+.quest.ok,.quest.bad{background:var(--card)}
+.matrix .ico{width:22px;height:22px}

@@ -1,5 +1,6 @@
 // Екрани и действия на записките за Авалон. Общите помощни функции идват от app.js през ctx.
 import * as V from './avalon.js';
+import { OK, FAIL, UP, DOWN } from './icons.js';
 
 const MARKS = { good: 'Добър', sus: 'Съмнителен', evil: 'Зъл' };
 
@@ -43,7 +44,7 @@ export function createAvalon(ctx) {
     const now = V.current(s).mission;
     const r = V.rejects(s);
     return `<div class="quests">${done.map((m, i) => `<div class="quest ${m ? (m.success ? 'ok' : 'bad') : ''} ${!m && i === now ? 'current' : ''}">
-        <b>${m ? (m.success ? '✓' : '✗') : V.teamSize(s, i)}</b><small>${i + 1}${V.failsNeeded(s, i) === 2 ? ' · 2✗' : ''}</small></div>`).join('')}</div>
+        <b>${m ? (m.success ? OK : FAIL) : V.teamSize(s, i)}</b><small>${i + 1}${V.failsNeeded(s, i) === 2 ? ' · 2×' : ''}</small></div>`).join('')}</div>
       <p class="rejects">Отхвърлени поред: ${[0, 1, 2, 3, 4].map((i) => `<i class="${i < r ? 'on' : ''}"></i>`).join('')} ${r}/5</p>
       ${V.status(s) ? `<p class="warnText">${V.status(s)}</p>` : ''}`;
   }
@@ -65,10 +66,10 @@ export function createAvalon(ctx) {
       ${s.opts.targeting || d.edit !== null ? `<label class="field">Мисия<select data-change="avDraftMission">${[0, 1, 2, 3, 4].map((i) => `<option value="${i}" ${i === d.mission ? 'selected' : ''}>${i + 1} (${V.teamSize(s, i)} души)</option>`).join('')}</select></label>` : ''}
       <p><b>Отбор за мисия ${d.mission + 1}: ${d.team.length}/${size}</b></p>
       ${chips(d.team, 'avTeam')}
-      <p><b>Гласове</b> <small class="muted">докосни: 👍 → 👎 → празно</small></p>
-      <div class="wrap">${btn('avAll', 'Всички 👍', 'small', 'yes')}${btn('avAll', 'Всички 👎', 'small', 'no')}${btn('avAll', 'Изчисти', 'small', '')}</div>
-      <div class="grid">${ids().map((id) => `<button class="chip ${mark(id)}" data-act="avVote" data-arg="${id}"><b>${label(id)}</b><span class="tag ${id in d.votes ? (d.votes[id] ? 'good' : 'wolf') : ''}">${id in d.votes ? (d.votes[id] ? '👍' : '👎') : '–'}</span></button>`).join('')}</div>
-      <p class="count">👍 ${yes} · 👎 ${no}</p>
+      <p><b>Гласове</b> <small class="muted">докосни: ${UP} → ${DOWN} → празно</small></p>
+      <div class="wrap">${btn('avAll', `Всички ${UP}`, 'small', 'yes')}${btn('avAll', `Всички ${DOWN}`, 'small', 'no')}${btn('avAll', 'Изчисти', 'small', '')}</div>
+      <div class="grid">${ids().map((id) => `<button class="chip ${mark(id)}" data-act="avVote" data-arg="${id}"><b>${label(id)}</b><span class="vote">${id in d.votes ? (d.votes[id] ? UP : DOWN) : '–'}</span></button>`).join('')}</div>
+      <p class="count">${UP} ${yes} · ${DOWN} ${no}</p>
       <div class="nav">${btn('avSave', 'Отхвърлен', 'danger', 'no', !V.canSave(s, false))}${btn('avSave', 'Одобрен', 'primary', 'yes', !V.canSave(s, true))}</div>
       ${d.edit !== null ? btn('avCancel', 'Откажи поправката') : ''}`;
   }
@@ -81,7 +82,7 @@ export function createAvalon(ctx) {
       const no = ids().filter((id) => r.votes[id] === false);
       return `<li><span><b>${i + 1}) Мисия ${r.mission + 1}</b> · лидер ${label(r.leader)}<br>Отбор: ${list(r.team)}<br>
         ${r.approved ? 'Одобрен' : 'Отхвърлен'}${r.fails !== null ? ` · „Провал“: <b>${r.fails}</b>` : ''}
-        ${yes.length ? `<br>👍 ${list(yes)}` : ''}${no.length ? `<br>👎 ${list(no)}` : ''}</span>
+        ${yes.length ? `<br>${UP} ${list(yes)}` : ''}${no.length ? `<br>${DOWN} ${list(no)}` : ''}</span>
         <span>${btn('avEdit', '✎', 'small', i)}${btn('avRemove', '✕', 'small', i)}</span></li>`;
     }).reverse().join('')}</ul>`;
   }
@@ -115,10 +116,10 @@ export function createAvalon(ctx) {
   function tableTab() {
     const s = st();
     if (!s.rounds.length) return '<p class="muted">Още няма записани предложения.</p>';
-    return `<p class="muted">Колона = предложение. Оцветено = бил е в отбора. ★ = лидер. 👍/👎 = как е гласувал.</p>
-      <div class="matrix"><table><tr><th>Играч</th>${s.rounds.map((r) => `<th>М${r.mission + 1}<br>${r.approved ? (r.fails === null ? '…' : r.fails >= V.failsNeeded(s, r.mission) ? '✗' : '✓') : '—'}</th>`).join('')}</tr>
-      ${ids().map((id) => `<tr><th class="${mark(id)}">${label(id)}</th>${s.rounds.map((r) => `<td class="${r.team.includes(id) ? 'team' : ''}">${r.leader === id ? '★' : ''}${id in r.votes ? (r.votes[id] ? '👍' : '👎') : '·'}</td>`).join('')}</tr>`).join('')}
-      </table></div><p class="muted">— отхвърлен отбор · ✓ успех · ✗ провал</p>`;
+    return `<p class="muted">Колона = предложение. Оцветено = бил е в отбора. ★ = лидер. ${UP}/${DOWN} = как е гласувал.</p>
+      <div class="matrix"><table><tr><th>Играч</th>${s.rounds.map((r) => `<th>М${r.mission + 1}<br>${r.approved ? (r.fails === null ? '…' : r.fails >= V.failsNeeded(s, r.mission) ? FAIL : OK) : '—'}</th>`).join('')}</tr>
+      ${ids().map((id) => `<tr><th class="${mark(id)}">${label(id)}</th>${s.rounds.map((r) => `<td class="${r.team.includes(id) ? 'team' : ''}">${r.leader === id ? '★' : ''}${id in r.votes ? (r.votes[id] ? UP : DOWN) : '·'}</td>`).join('')}</tr>`).join('')}
+      </table></div><p class="muted">— отхвърлен отбор · ${OK} успех · ${FAIL} провал</p>`;
   }
 
   function playersTab() {
@@ -128,8 +129,8 @@ export function createAvalon(ctx) {
       const x = V.playerStats(s, id);
       return `<div class="player ${mark(id)}"><b>${label(id)}</b>
         <div class="wrap">${Object.entries(MARKS).map(([k, text]) => btn('avMark', text, `small ${s.marks[id] === k ? 'primary' : ''}`, `${id}:${k}`)).join('')}</div>
-        <p>Мисии: <b>${x.went.length}</b> (✓ ${x.successes} · ✗ ${x.fails})${x.withFailCards ? ` · в отбор с „Провал“: ${x.withFailCards}` : ''}<br>
-        Гласове: 👍 ${x.yes} · 👎 ${x.no}<br>
+        <p>Мисии: <b>${x.went.length}</b> (${OK} ${x.successes} · ${FAIL} ${x.fails})${x.withFailCards ? ` · в отбор с „Провал“: ${x.withFailCards}` : ''}<br>
+        Гласове: ${UP} ${x.yes} · ${DOWN} ${x.no}<br>
         <small>Подкрепил лидер: ${per(x.supported)}<br>Отхвърлил лидер: ${per(x.opposed)}</small></p>
         <textarea rows="2" data-note="${id}" placeholder="Бележка…">${esc(s.notes[id] || '')}</textarea></div>`;
     }).join('');

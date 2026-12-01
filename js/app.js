@@ -1,6 +1,7 @@
 import { GAMES, SIDE_NAMES, NIGHT, SCRIPT } from './data.js';
 import * as E from './engine.js';
 import * as A from './audio.js';
+import { UP, DOWN } from './icons.js';
 import * as V from './avalon.js';
 import { createAvalon } from './avalon-ui.js';
 
@@ -189,7 +190,7 @@ function stepBody(def, step) {
     if (self === undefined) return '';
     const yes = E.insomniacSees(st, self);
     return `<p>Съседи: ${E.neighbours(st, self).map((p) => esc(E.label(p))).join(' и ')}</p>`
-      + answer(yes ? '👍 Имало е активност' : '👎 Нямало е активност', yes ? 'warn' : 'ok')
+      + answer(yes ? `${UP} Имало е активност` : `${DOWN} Нямало е активност`, yes ? 'warn' : 'ok')
       + (E.missingCount(st, 'vampire') ? '<p class="warnText">Не всички вампири са посочени.</p>' : '');
   }
 
@@ -230,12 +231,12 @@ function stepBody(def, step) {
     if (def.id === 'witchhunter') {
       const evil = target.role && E.isEvil(st, target);
       const unknown = !target.role && E.unidentified(st).some((k) => ['wolf', 'vamp'].includes(roles()[k].side));
-      result = unknown ? answer('Виж картата: злите още не са посочени всички.', 'warn') : answer(evil ? '👎 Зъл' : '👍 Добър', evil ? 'warn' : 'ok');
+      result = unknown ? answer('Виж картата: злите още не са посочени всички.', 'warn') : answer(evil ? `${DOWN} Зъл` : `${UP} Добър`, evil ? 'warn' : 'ok');
     }
     if (def.id === 'oracle') {
       result = !target.role && E.missingCount(st, 'vampire')
         ? answer('Виж картата: не всички вампири са посочени.', 'warn')
-        : answer(target.role === 'vampire' ? '👍 Вампир (имитирай захапване)' : '👎 Не е вампир', target.role === 'vampire' ? 'warn' : 'ok');
+        : answer(target.role === 'vampire' ? `${UP} Вампир (имитирай захапване)` : `${DOWN} Не е вампир`, target.role === 'vampire' ? 'warn' : 'ok');
     }
     if (def.id === 'investigator') {
       const around = E.neighbours(st, target.id);
@@ -244,7 +245,7 @@ function stepBody(def, step) {
       result = `<p>Тримата: ${trio.map((p) => esc(E.label(p))).join(', ')}</p>`
         + (trio.some((p) => p.id === self) ? '<p class="warnText">Групата не бива да включва Следователката.</p>' : '')
         + (!hit && E.missingCount(st, 'vampire') ? answer('Виж картите: не всички вампири са посочени.', 'warn')
-          : answer(hit ? '👍 Има поне един вампир' : '👎 Няма вампир', hit ? 'warn' : 'ok'));
+          : answer(hit ? `${UP} Има поне един вампир` : `${DOWN} Няма вампир`, hit ? 'warn' : 'ok'));
     }
     if (def.id === 'watcher') {
       const seen = E.visitorsOf(st, target.id);
@@ -368,13 +369,13 @@ function viewDay() {
     const full = cast >= n;
     const none = ui.sel[0] === undefined;
     const thumb = (act, icon, count) => `<div>${btn(act, `${icon} ${count}`, 'big', '', none || full)}${btn(`${act}Minus`, '−1', 'small', '', !count)}</div>`;
-    vote = `<p class="muted">Номинация + подкрепа, защита, после палци. Номинираният не гласува. Нужни са поне ${E.majority(n)} 👍 от ${n}.</p>
+    vote = `<p class="muted">Номинация + подкрепа, защита, после палци. Номинираният не гласува. Нужни са поне ${E.majority(n)} ${UP} от ${n}.</p>
       <label class="field">Номиниран<select data-change="nominee"><option value="">избери…</option>${E.alive(st).filter((p) => !spared.includes(p.id)).map((p) => `<option value="${p.id}" ${ui.sel[0] === p.id ? 'selected' : ''}>${esc(E.label(p))}</option>`).join('')}</select></label>
-      <div class="tally">${thumb('upVote', '👍', ui.up)}${thumb('downVote', '👎', ui.down)}${btn('resetVotes', '↺', 'small')}</div>
+      <div class="tally">${thumb('upVote', UP, ui.up)}${thumb('downVote', DOWN, ui.down)}${btn('resetVotes', '↺', 'small')}</div>
       <p class="${cast > n ? 'warnText' : 'muted'}">Гласували ${cast} от ${n}${full ? ' · всички са гласували' : ''}</p>
       ${spared.length ? `<p class="muted">Вече номинирани днес: ${spared.map(N).join(', ')}</p>` : ''}
       ${btn('lynch', 'Линчувай', 'danger big', ui.sel[0] ?? '', none || !E.canLynch(st, ui.up, ui.down))}
-      ${!none && ui.up < E.majority(n) ? `<p class="muted">Още ${E.majority(n) - ui.up} 👍 до мнозинство.</p>` : ''}
+      ${!none && ui.up < E.majority(n) ? `<p class="muted">Още ${E.majority(n) - ui.up} ${UP} до мнозинство.</p>` : ''}
       ${btn('spare', 'Оправдан', 'big', '', none || !cast || cast > n || ui.up >= E.majority(n))}`;
   } else {
     const entries = Object.entries(ui.votes).filter(([, n]) => n > 0);
