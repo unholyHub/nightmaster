@@ -1,7 +1,7 @@
 // Първо мрежата, за да се виждат веднага новите версии; без интернет се ползва кешът.
 // При всяка нова версия увеличавай номера.
-const CACHE = 'nightmaster-v7';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/engine.js', 'js/data.js', 'js/audio.js',
+const CACHE = 'nightmaster-v9';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/engine.js', 'js/data.js', 'js/audio.js', 'js/avalon.js', 'js/avalon-ui.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -1,6 +1,8 @@
 import { GAMES, SIDE_NAMES, NIGHT, SCRIPT } from './data.js';
 import * as E from './engine.js';
 import * as A from './audio.js';
+import * as V from './avalon.js';
+import { createAvalon } from './avalon-ui.js';
 
 const KEY = 'nightmaster.v1';
 const root = document.getElementById('app');
@@ -24,7 +26,11 @@ function freshUi() { return { sel: [], assign: [], modal: null, votes: {}, check
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved) return { ...defaults(), ...saved };
+    if (saved) {
+      // Старият формат на Авалон (с водещ) вече не се поддържа.
+      if (saved.st?.game === 'avalon' && saved.st.v !== 2) Object.assign(saved, { st: null, history: [], screen: 'home' });
+      return { ...defaults(), ...saved };
+    }
   } catch { /* повредени или недостъпни данни */ }
   return defaults();
 }
@@ -68,12 +74,15 @@ function toggle(list, id, max) {
   }
 }
 
+const GAME_TITLES = { wolfed: GAMES.wolfed.title, nv: GAMES.nv.title, avalon: 'Авалон' };
+const isAvalon = () => (app.st && app.screen === 'game' ? app.st.game : app.setup.game) === 'avalon';
+
 /* ---------- Начало и подготовка ---------- */
 
 function viewHome() {
   return `<section class="hero"><div class="moon"></div><h1>NightMaster</h1><p>Помощник на водещия</p></section>
     ${app.st ? btn('resume', '▶ Продължи играта', 'primary big') : ''}
-    ${Object.entries(GAMES).map(([id, g]) => `<button class="card pick" data-act="game" data-arg="${id}"><b>${g.title}</b><small>${g.subtitle}</small></button>`).join('')}
+    ${[...Object.entries(GAMES), ['avalon', { title: 'Авалон', subtitle: 'Записки за играч: отбори, гласове, мисии' }]].map(([id, g]) => `<button class="card pick" data-act="game" data-arg="${id}"><b>${g.title}</b><small>${g.subtitle}</small></button>`).join('')}
     ${btn('modal', '📖 Справка за ролите', '', 'help')}`;
 }
 
@@ -87,10 +96,11 @@ function viewPlayers() {
     <ol class="list players">${names.map((n, i) => `<li data-name="${esc(n)}"><span class="handle" aria-label="Премести">⠿</span><span class="name">${i + 1}. ${esc(n)}</span>
       <span>${btn('up', '↑', 'small', i)}${btn('down', '↓', 'small', i)}${btn('del', '✕', 'small', i)}</span></li>`).join('')}</ol>
     <p class="muted">Примерни играчи за проба:</p>
-    <div class="wrap">${[6, 8, 11, 12, 15].map((n) => btn('sample', n, 'small', n)).join('')}</div>
+    <div class="wrap">${(isAvalon() ? [5, 7, 8, 10] : [6, 8, 11, 12, 15]).map((n) => btn('sample', n, 'small', n)).join('')}</div>
     ${groups.length ? `<h3>Запазени компании</h3><div class="wrap">${groups.map((g) => btn('loadGroup', `${esc(g)} (${app.groups[g].length})`, '', g) + btn('delGroup', '✕', 'small', g)).join('')}</div>` : ''}
     <form class="row" data-form="saveGroup"><input name="group" placeholder="Запази компанията като…" maxlength="20"><button class="btn">Запази</button></form>
-    <div class="nav">${btn('home', '← Назад')}${btn('toComp', 'Състав →', 'primary', '', names.length < 4)}</div>`;
+    ${isAvalon() && (names.length < 5 || names.length > 10) ? '<p class="warnText">Авалон се играе от 5 до 10 души.</p>' : ''}
+    <div class="nav">${btn('home', '← Назад')}${btn('toComp', 'Състав →', 'primary', '', isAvalon() ? names.length < 5 || names.length > 10 : names.length < 4)}</div>`;
 }
 
 const compTotal = () => Object.values(app.setup.comp).reduce((a, b) => a + b, 0);
@@ -326,6 +336,11 @@ function pendingPanel() {
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+function timerCard() {
+  return `<div class="card timer"><div id="clock">${fmt(timer.id || timer.left ? timer.left : app.settings.timer)}</div><div class="wrap">
+      ${btn('timerToggle', timer.id ? '⏸ Пауза' : '▶ Старт', 'primary')}${btn('timerReset', '↺')}${btn('timerAdd', '−1 мин', 'small', -60)}${btn('timerAdd', '+1 мин', 'small', 60)}</div></div>`;
+}
+
 function statusBar() {
   const st = app.st;
   const v = st.game === 'nv' ? E.trialVoters(st) : E.voters(st).length;
@@ -339,7 +354,6 @@ function viewDay() {
   const st = app.st;
   if (st.pending.length) return pendingPanel();
   const wins = E.checkWinner(st);
-  const left = timer.id || timer.left ? timer.left : app.settings.timer;
   const silenced = st.last.dentist;
   const innk = st.innkeeper !== null ? `<p class="warnText">Ханджия: остават ${Math.max(0, st.innkeeper - st.day + 1)} дни.</p>` : '';
   const lost = st.dawn || [];
@@ -382,8 +396,7 @@ function viewDay() {
     ${silenced !== undefined && P(silenced).alive ? `<p class="warnText">🤫 ${N(silenced)} не участва в дискусията.</p>` : ''}
     ${innk}
     ${st.game === 'wolfed' ? `<label class="field">Кмет<select data-change="mayor"><option value="">няма</option>${E.alive(st).map((p) => `<option value="${p.id}" ${st.mayor === p.id ? 'selected' : ''}>${esc(E.label(p))}</option>`).join('')}</select></label>` : ''}
-    <div class="card timer"><div id="clock">${fmt(left)}</div><div class="wrap">
-      ${btn('timerToggle', timer.id ? '⏸ Пауза' : '▶ Старт', 'primary')}${btn('timerReset', '↺')}${btn('timerAdd', '−1 мин', 'small', -60)}${btn('timerAdd', '+1 мин', 'small', 60)}</div></div>
+    ${timerCard()}
     <h3>⚖️ Гласуване</h3>${vote}
     <h3>Играчи</h3><p class="muted">Докосни за ръчна корекция.</p>
     ${chips(st.players, [], 'edit')}
@@ -417,10 +430,13 @@ function viewModal() {
   if (!m) return '';
   let body = '';
   if (m.type === 'help') {
-    const games = app.st ? [app.st.game] : Object.keys(GAMES);
+    const current = app.screen === 'home' ? null : (app.screen === 'game' ? app.st.game : app.setup.game);
+    const avalon = !current || current === 'avalon'
+      ? `<h3>Авалон</h3>${Object.values(V.ROLES).map((x) => `<details><summary>${x.name} <span class="tag ${x.side}">${x.side === 'good' ? 'Добър' : 'Зъл'}</span></summary><p>${x.desc}</p></details>`).join('')}` : '';
+    const games = current === 'avalon' ? [] : current ? [current] : Object.keys(GAMES);
     body = games.map((g) => `<h3>${GAMES[g].title}</h3>${Object.entries(GAMES[g].roles)
-      .filter(([k]) => !app.st || app.st.composition[k] || app.st.extraRole === k)
-      .map(([, x]) => `<details><summary>${x.name} <span class="tag ${x.side}">${SIDE_NAMES[x.side]}</span></summary><p>${x.desc}</p></details>`).join('')}`).join('');
+      .filter(([k]) => app.screen !== 'game' || app.st.composition[k] || app.st.extraRole === k)
+      .map(([, x]) => `<details><summary>${x.name} <span class="tag ${x.side}">${SIDE_NAMES[x.side]}</span></summary><p>${x.desc}</p></details>`).join('')}`).join('') + avalon;
   }
   if (m.type === 'log') body = `<h3>Дневник</h3>${logList()}`;
   if (m.type === 'settings') {
@@ -460,27 +476,33 @@ function applyTheme() {
 
 const SAMPLE_NAMES = ['Ани', 'Боби', 'Вики', 'Гошо', 'Деси', 'Ели', 'Жоро', 'Зори', 'Иво', 'Катя', 'Любо', 'Мими', 'Нети', 'Оги', 'Пепи'];
 
-const VIEWS = { home: viewHome, players: viewPlayers, comp: viewComp, roles: viewRoles };
+const avalon = createAvalon({
+  app: () => app, ui: () => ui, resetUi: () => { ui = freshUi(); },
+  esc, btn, sayBox, toggle, snapshot,
+});
+
+const VIEWS = { home: viewHome, players: viewPlayers, comp: viewComp, roles: viewRoles, avalon: avalon.viewSetup };
 
 let lastKey = '';
 function render() {
   applyTheme();
-  if (app.st && !app.settings.fakeCalls && app.screen === 'game' && app.st.phase === 'night') {
+  if (app.st && app.st.game !== 'avalon' && !app.settings.fakeCalls && app.screen === 'game' && app.st.phase === 'night') {
     while (app.st.steps[app.st.stepIndex]?.fake) app.st.stepIndex += 1;
   }
   const st = app.st;
   let body;
-  if (app.screen === 'game' && st) {
+  if (app.screen === 'game' && st?.game === 'avalon') body = avalon.view();
+  else if (app.screen === 'game' && st) {
     body = { night: viewNight, day: viewDay, dayEnd: viewDayEnd, over: viewOver }[st.phase]();
   } else body = (VIEWS[app.screen] || viewHome)();
 
-  const header = `<header>${btn('home', '⌂', 'small')}<span>${st && app.screen === 'game' ? GAMES[st.game].title : ''}</span><span>
-    ${st && app.screen === 'game' ? btn('hide', '🙈', 'small') + btn('modal', '📜', 'small', 'log') : ''}
+  const header = `<header>${btn('home', '⌂', 'small')}<span>${st && app.screen === 'game' ? GAME_TITLES[st.game] : ''}</span><span>
+    ${st && app.screen === 'game' ? btn('hide', '🙈', 'small') + (st.game === 'avalon' ? '' : btn('modal', '📜', 'small', 'log')) : ''}
     ${btn('modal', '📖', 'small', 'help')}${btn('modal', '⚙️', 'small', 'settings')}</span></header>`;
   const cover = ui.hidden ? '<button class="cover" data-act="hide">🌙<small>Докосни, за да покажеш</small></button>' : '';
   const y = window.scrollY;
   root.innerHTML = `${header}<main>${body}</main>${viewModal()}${cover}`;
-  const key = `${app.screen}|${st?.phase}|${st?.night}|${st?.stepIndex}|${st?.pending.length}`;
+  const key = `${app.screen}|${st?.phase}|${st?.history?.length}|${st?.night}|${st?.stepIndex}|${st?.pending?.length}`;
   window.scrollTo(0, key === lastKey ? y : 0);
   if (key !== lastKey && app.settings.autoSpeak && app.screen === 'game' && st?.phase === 'night' && currentStep()) {
     A.speak(stepDef(currentStep().id).say);
@@ -552,11 +574,12 @@ function goNext() {
 const ACTIONS = {
   noop() {},
   home() { app.screen = 'home'; stopTimer(); ui = freshUi(); },
-  resume() { app.screen = 'game'; keepAwake(); },
+  resume() { app.screen = 'game'; ui = freshUi(); keepAwake(); },
   game(id) {
     if (app.setup.game !== id) app.setup = { ...app.setup, game: id, comp: {}, extra: null, roles: {} };
     app.screen = 'players';
   },
+
   players() { app.screen = 'players'; },
   up(i) { const n = app.setup.names; i = +i; if (i > 0) [n[i - 1], n[i]] = [n[i], n[i - 1]]; app.setup.roles = {}; },
   down(i) { const n = app.setup.names; i = +i; if (i < n.length - 1) [n[i + 1], n[i]] = [n[i], n[i + 1]]; app.setup.roles = {}; },
@@ -569,7 +592,7 @@ const ACTIONS = {
   },
   loadGroup(g) { app.setup.names = [...app.groups[g]]; app.setup.roles = {}; },
   delGroup(g) { if (confirm(`Да изтрия ли „${g}“?`)) delete app.groups[g]; },
-  toComp() { app.screen = 'comp'; },
+  toComp() { app.screen = app.setup.game === 'avalon' ? 'avalon' : 'comp'; },
   preset(i) { app.setup.comp = { ...GAMES[app.setup.game].presets[i].roles }; app.setup.roles = {}; app.setup.extra = null; },
   plus(k) { app.setup.comp[k] = (app.setup.comp[k] || 0) + 1; },
   minus(k) { app.setup.comp[k] -= 1; app.setup.roles = {}; if (!app.setup.comp[k]) delete app.setup.comp[k]; },
@@ -589,6 +612,7 @@ const ACTIONS = {
   next() { goNext(); },
   back() {
     stopTimer();
+   
     undo();
     const step = app.st?.phase === 'night' ? currentStep() : null;
     if (step) ui.sel = [...(app.st.actions[step.id] || [])].slice(step.id === 'sword' ? 1 : 0);
@@ -725,11 +749,21 @@ const CHANGES = {
   editRole(v) { snapshot(); P(ui.modal.id).role = v || null; },
 };
 
+Object.assign(ACTIONS, avalon.actions);
+Object.assign(CHANGES, avalon.changes);
+
 root.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   ACTIONS[el.dataset.act]?.(el.dataset.arg);
   render();
+});
+// Бележките се пазят при писане, без прерисуване, за да не се губи следващият допир.
+root.addEventListener('input', (e) => {
+  const id = e.target.dataset.note;
+  if (id === undefined) return;
+  app.st.notes[id] = e.target.value;
+  save();
 });
 root.addEventListener('change', (e) => {
   const key = e.target.dataset.change;
