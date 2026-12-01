@@ -69,7 +69,7 @@ export function createAvalon(ctx) {
       <p><b>Гласове</b> <small class="muted">докосни: ${UP} → ${DOWN} → празно</small></p>
       <div class="wrap">${btn('avAll', `Всички ${UP}`, 'small', 'yes')}${btn('avAll', `Всички ${DOWN}`, 'small', 'no')}${btn('avAll', 'Изчисти', 'small', '')}</div>
       <div class="grid">${ids().map((id) => `<button class="chip ${mark(id)}" data-act="avVote" data-arg="${id}"><b>${label(id)}</b><span class="vote">${id in d.votes ? (d.votes[id] ? UP : DOWN) : '–'}</span></button>`).join('')}</div>
-      <p class="count">${UP} ${yes} · ${DOWN} ${no}</p>
+      <p class="count">${UP} ${yes} · ${DOWN} ${no}${yes + no < s.players.length ? ` · без глас: ${s.players.length - yes - no}` : ''}</p>
       <div class="nav">${btn('avSave', 'Отхвърлен', 'danger', 'no', !V.canSave(s, false))}${btn('avSave', 'Одобрен', 'primary', 'yes', !V.canSave(s, true))}</div>
       ${d.edit !== null ? btn('avCancel', 'Откажи поправката') : ''}`;
   }

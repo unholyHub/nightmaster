@@ -27,11 +27,14 @@ test('outcome must agree with the known votes', () => {
   const st = game(6);
   assert.equal(V.canSave(st, true), false); // няма отбор
   st.draft.team = [0, 1];
-  assert.ok(V.canSave(st, true) && V.canSave(st, false)); // без гласове
-  st.draft.votes = { 0: false, 1: false, 2: false };
-  assert.equal(V.canSave(st, true), false); // 3 срещу от 6
-  st.draft.votes = { 0: true, 1: true, 2: true, 3: true };
+  st.draft.votes = { 0: true, 1: true, 2: true, 3: true, 4: true }; // един без глас
+  assert.equal(V.canSave(st, true) || V.canSave(st, false), false);
+  st.draft.votes[5] = false;
+  assert.ok(V.canSave(st, true));
   assert.equal(V.canSave(st, false), false);
+  st.draft.votes = { 0: true, 1: true, 2: true, 3: false, 4: false, 5: false }; // равенство
+  assert.equal(V.canSave(st, true), false);
+  assert.ok(V.canSave(st, false));
 });
 
 test('two fails needed on mission 4 with 7+, stats count it', () => {

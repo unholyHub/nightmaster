@@ -108,15 +108,14 @@ export function current(st) {
 export const awaiting = (st) => st.rounds.findIndex((r) => r.approved && r.fails === null);
 export const maxFails = (st, r) => Math.min(r.team.length, EVIL_COUNT[st.players.length]);
 
-// Дали записаните гласове допускат този изход. Непълни гласове са позволени.
+// Изходът се записва чак когато всички са гласували, и само ако съвпада с гласовете.
 export function canSave(st, approved) {
   const d = current(st);
   if (d.team.length !== teamSize(st, d.mission)) return false;
   const n = st.players.length;
   const all = Object.values(d.votes);
-  const yes = all.filter(Boolean).length;
-  const no = all.length - yes;
-  return approved ? n - no > n / 2 : yes <= n / 2;
+  if (all.length !== n) return false;
+  return all.filter(Boolean).length > n / 2 === approved;
 }
 
 export function saveRound(st, approved) {
