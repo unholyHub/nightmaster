@@ -29,6 +29,7 @@ export function createAvalon(ctx) {
     return `<h2>Авалон · ${n} играчи</h2>
       <p>Добри: <b>${n - evil}</b> · Зли: <b>${evil}</b></p>
       <label class="field">Кой си ти<select data-change="avMe">${playerOptions(names, o.me, 'не отбелязвай')}</select></label>
+      ${o.me !== '' ? `<label class="field">Моят отбор<select data-change="avSide">${[['', 'не знам / не казвам'], ['good', 'добър'], ['evil', 'зъл']].map(([k, t]) => `<option value="${k}" ${o.mySide === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       <label class="field">Първи лидер<select data-change="avLeader">${playerOptions(names, o.leader || 0)}</select></label>
       <h3>Персонажи в играта</h3>
       ${V.OPTIONAL.map((k) => check(k, V.ROLES[k].name)).join('')}
@@ -67,7 +68,7 @@ export function createAvalon(ctx) {
       <p><b>Отбор за мисия ${d.mission + 1}: ${d.team.length}/${size}</b></p>
       ${chips(d.team, 'avTeam')}
       <p><b>Гласове</b> <small class="muted">докосни: ${UP} → ${DOWN} → празно</small></p>
-      <div class="wrap">${btn('avAll', `Всички ${UP}`, 'small', 'yes')}${btn('avAll', `Всички ${DOWN}`, 'small', 'no')}${btn('avAll', 'Изчисти', 'small', '')}</div>
+      <div class="tools">${btn('avAll', `Всички ${UP}`, 'small', 'yes')}${btn('avAll', `Всички ${DOWN}`, 'small', 'no')}${btn('avAll', `Отборът ${UP}`, 'small', 'team', !d.team.length)}${btn('avAll', `Останалите ${DOWN}`, 'small', 'others', !d.team.length)}${btn('avAll', 'Изчисти', 'small wide', '')}</div>
       <div class="grid">${ids().map((id) => `<button class="chip ${mark(id)}" data-act="avVote" data-arg="${id}"><b>${label(id)}</b><span class="vote">${id in d.votes ? (d.votes[id] ? UP : DOWN) : '–'}</span></button>`).join('')}</div>
       <p class="count">${UP} ${yes} · ${DOWN} ${no}${yes + no < s.players.length ? ` · без глас: ${s.players.length - yes - no}` : ''}</p>
       <div class="nav">${btn('avSave', 'Отхвърлен', 'danger', 'no', !V.canSave(s, false))}${btn('avSave', 'Одобрен', 'primary', 'yes', !V.canSave(s, true))}</div>
@@ -125,9 +126,12 @@ export function createAvalon(ctx) {
   function playersTab() {
     const s = st();
     const per = (map) => Object.entries(map).map(([id, n]) => `${label(+id)}${n > 1 ? ` ×${n}` : ''}`).join(', ') || '–';
+    const a = s.rounds.length ? V.analyze(s) : null;
     return ids().map((id) => {
       const x = V.playerStats(s, id);
+      const guess = a ? a.players[id] : null;
       return `<div class="player ${mark(id)}"><b>${label(id)}</b>
+        ${guess ? `<small class="muted">Анализ: ${pct(guess.p)} зъл · ${guess.level.text}</small>` : ''}
         <div class="wrap">${Object.entries(MARKS).map(([k, text]) => btn('avMark', text, `small ${s.marks[id] === k ? 'primary' : ''}`, `${id}:${k}`)).join('')}</div>
         <p>Мисии: <b>${x.went.length}</b> (${OK} ${x.successes} · ${FAIL} ${x.fails})${x.withFailCards ? ` · в отбор с „Провал“: ${x.withFailCards}` : ''}<br>
         Гласове: ${UP} ${x.yes} · ${DOWN} ${x.no}<br>
@@ -136,10 +140,27 @@ export function createAvalon(ctx) {
     }).join('');
   }
 
+  const pct = (p) => `${Math.round(p * 100)}%`;
+
+  function analysisTab() {
+    const s = st();
+    const a = V.analyze(s);
+    if (!s.rounds.length) return '<p class="muted">Още няма данни. Анализът започва след първото записано предложение.</p>';
+    if (!a) return '<p class="warnText">Данните си противоречат (например повече провали, отколкото зли в отбора). Провери записаните карти „Провал“.</p>';
+    const sorted = [...a.players].sort((x, y) => y.p - x.p);
+    return `${a.ignoredSide ? '<p class="warnText">Данните противоречат на избрания от теб отбор, затова го пренебрегнах.</p>' : ''}
+      <p class="muted">Вероятност играчът да е зъл (без допълнителна информация е ${pct(a.prior)}). Оценка по ${a.evidence} предложения: кой е в отбор с „Провал“, кой как гласува и кой води. Това е подсказка, не доказателство.</p>
+      ${sorted.map((x) => `<div class="player mark-${x.level.mark || 'none'}"><b>${label(x.id)}</b> <span class="tag">${x.level.text}</span>
+        <div class="bar"><i style="width:${Math.round(x.p * 100)}%"></i><span>${pct(x.p)}</span></div>
+        ${x.reasons.length ? `<small class="muted">${x.reasons.join('<br>')}</small>` : '<small class="muted">Няма достатъчно данни за него.</small>'}</div>`).join('')}
+      ${btn('avApplyMarks', 'Сложи етикети по анализа', '', '')}
+      <p class="muted">Презаписва етикетите „Добър / Съмнителен / Зъл“ в раздел „Играчи“. Неясните остават без етикет.</p>`;
+  }
+
   function view() {
     const tab = ui().tab || 'game';
-    const tabs = { game: ['Игра', gameTab], table: ['Таблица', tableTab], players: ['Играчи', playersTab] };
-    return `${board()}<div class="tabs">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
+    const tabs = { game: ['Игра', gameTab], table: ['Таблица', tableTab], players: ['Играчи', playersTab], analysis: ['Анализ', analysisTab] };
+    return `${board()}<div class="tabs four">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
       ${tabs[tab][1]()}
       <div class="nav">${btn('back', '↶ Отмени', '', '', !ctx.app().history.length)}${btn('finish', 'Нова игра')}</div>`;
   }
@@ -178,7 +199,14 @@ export function createAvalon(ctx) {
         else delete votes[id];
       });
     },
-    avAll(which) { change((s) => { s.draft.votes = which ? Object.fromEntries(s.players.map((p) => [p.id, which === 'yes'])) : {}; }); },
+    avAll(which) {
+      change((s) => {
+        const { team } = s.draft;
+        if (which === 'team') team.forEach((id) => { s.draft.votes[id] = true; });
+        else if (which === 'others') s.players.filter((p) => !team.includes(p.id)).forEach((p) => { s.draft.votes[p.id] = false; });
+        else s.draft.votes = which ? Object.fromEntries(s.players.map((p) => [p.id, which === 'yes'])) : {};
+      });
+    },
     avSave(which) { change((s) => V.saveRound(s, which === 'yes')); },
     avCancel() { change((s) => { s.draft = V.emptyDraft(); }); },
     avFails(arg) { const [i, n] = arg.split(':').map(Number); change((s) => V.setFails(s, i, n)); },
@@ -193,12 +221,21 @@ export function createAvalon(ctx) {
       change((s) => V.addLady(s, Number(from ?? V.ladyState(s).holder), +to, said));
       ui().lady = null;
     },
+    avApplyMarks() {
+      const a = V.analyze(st());
+      if (!a || !confirm('Да презапиша ли етикетите на всички играчи?')) return;
+      change((s) => {
+        s.marks = {};
+        a.players.forEach((x) => { if (x.level.mark) s.marks[x.id] = x.level.mark; });
+      });
+    },
     avLadyRemove(i) { change((s) => s.lady.splice(+i, 1)); },
   };
 
   const changes = {
     avOption(_, el) { options()[el.dataset.arg] = el.checked; },
-    avMe(v) { options().me = v; },
+    avMe(v) { options().me = v; if (v === '') options().mySide = ''; },
+    avSide(v) { options().mySide = v; },
     avLeader(v) { options().leader = v; },
     avDraftLeader(v) { change((s) => { s.draft.leader = +v; }); },
     avDraftMission(v) { change((s) => { s.draft.mission = +v; s.draft.team = []; }); },

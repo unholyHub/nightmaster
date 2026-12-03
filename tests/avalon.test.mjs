@@ -76,3 +76,30 @@ test('lady of the lake only after missions 2, 3 and 4', () => {
   assert.equal(V.addLady(st, 2, 3, ''), false); // не е у него
   assert.ok(V.addLady(st, 1, 3, 'evil'));
 });
+
+test('analysis: failed team raises suspicion, probabilities sum to evil count', () => {
+  const st = game(7);
+  st.draft.team = [0, 1]; st.draft.votes = all(st, true); V.saveRound(st, true); V.setFails(st, 0, 1);
+  const a = V.analyze(st);
+  const p = (id) => a.players[id].p;
+  assert.ok(Math.abs(a.players.reduce((s, x) => s + x.p, 0) - 3) < 1e-9);
+  assert.ok(p(0) > a.prior && p(1) > a.prior && p(2) < a.prior);
+  assert.ok(a.players[0].reasons[0].includes('М1'));
+});
+
+test('analysis: clean teams and own side are used, contradictions fall back', () => {
+  const st = game(5, { me: '0', mySide: 'good' });
+  assert.equal(V.analyze(st).players[0].p, 0);
+  st.draft.team = [0, 1]; st.draft.votes = all(st, true); V.saveRound(st, true); V.setFails(st, 0, 2);
+  const a = V.analyze(st);
+  assert.ok(a.ignoredSide); // добър играч 0 е в отбор с 2 провала при само 2 зли: противоречие
+});
+
+test('analysis: opposing the only team that failed looks better than approving it', () => {
+  const st = game(5);
+  st.draft.team = [0, 1];
+  st.draft.votes = { 0: true, 1: true, 2: true, 3: false, 4: false };
+  V.saveRound(st, true); V.setFails(st, 0, 1);
+  const a = V.analyze(st);
+  assert.ok(a.players[3].p < a.players[2].p);
+});

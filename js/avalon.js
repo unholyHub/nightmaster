@@ -23,7 +23,7 @@ export const ROLES = {
 };
 
 export const OPTIONAL = ['percival', 'mordred', 'morgana', 'oberon'];
-export const defaultOptions = () => ({ percival: false, mordred: false, morgana: false, oberon: false, lady: false, targeting: false, leader: '', me: '' });
+export const defaultOptions = () => ({ percival: false, mordred: false, morgana: false, oberon: false, lady: false, targeting: false, leader: '', me: '', mySide: '' });
 
 export function composition(n, opts) {
   const evil = EVIL_COUNT[n];
@@ -198,4 +198,116 @@ export function addLady(st, from, to, said) {
   if (!x.available || from === to || x.held.includes(to) || (x.fixed && from !== x.holder)) return false;
   st.lady.push({ from, to, said });
   return true;
+}
+
+/* ---------- Анализ на поведението ---------- */
+
+const choose = (n, k) => {
+  if (k < 0 || k > n) return 0;
+  let r = 1;
+  for (let i = 1; i <= k; i += 1) r = (r * (n - k + i)) / i;
+  return Math.round(r);
+};
+
+// Всички множества от e зли играчи като битови маски.
+function evilSets(n, e) {
+  const out = [];
+  const walk = (start, left, mask) => {
+    if (left === 0) { out.push(mask); return; }
+    for (let i = start; i <= n - left; i += 1) walk(i + 1, left - 1, mask | (1 << i));
+  };
+  walk(0, e, 0);
+  return out;
+}
+
+// Допускания на модела. Това е оценка, не доказателство.
+const MODEL = {
+  failChance: 0.6, // зъл в отбор играе „Провал“
+  evilYesWithEvil: 0.85, // зъл одобрява отбор със зъл
+  evilYesClean: 0.35, // зъл одобрява отбор без зъл
+  goodYes: 0.6, // добър одобрява отбор
+  evilLeaderBias: 3, // зъл лидер предпочита отбор със зъл
+  ladyTruthGood: 0.98,
+  ladyEvil: 0.5,
+};
+
+const binom = (m, f, p) => choose(m, f) * p ** f * (1 - p) ** (m - f);
+
+export const LEVELS = [
+  { key: 'good', text: 'вероятно добър', mark: 'good' },
+  { key: 'lean-good', text: 'по-скоро добър', mark: 'good' },
+  { key: 'unknown', text: 'неясен', mark: null },
+  { key: 'sus', text: 'съмнителен', mark: 'sus' },
+  { key: 'evil', text: 'вероятно зъл', mark: 'evil' },
+];
+
+export function levelOf(p, prior) {
+  const d = p - prior;
+  if (d <= -0.2 || p <= 0.05) return LEVELS[0];
+  if (d <= -0.07) return LEVELS[1];
+  if (d < 0.07) return LEVELS[2];
+  if (d < 0.2 && p < 0.75) return LEVELS[3];
+  return LEVELS[4];
+}
+
+function reasons(st, id) {
+  const M = (rs) => rs.map((r) => `М${r.mission + 1}`).join(', ');
+  const rounds = st.rounds.filter((r) => r.approved && r.fails !== null);
+  const groups = [
+    ['в отбор с карта „Провал“', rounds.filter((r) => r.fails > 0 && r.team.includes(id))],
+    ['одобрил отбор с „Провал“', rounds.filter((r) => r.fails > 0 && !r.team.includes(id) && r.votes[id] === true)],
+    ['водил отбор с „Провал“', rounds.filter((r) => r.fails > 0 && r.leader === id && !r.team.includes(id))],
+    ['в чист отбор', rounds.filter((r) => r.fails === 0 && r.team.includes(id))],
+    ['против отбор, който се оказа чист', rounds.filter((r) => r.fails === 0 && !r.team.includes(id) && r.votes[id] === false)],
+  ];
+  return groups.filter(([, rs]) => rs.length).map(([text, rs]) => `${text} (${M(rs)})`);
+}
+
+// Вероятност всеки играч да е зъл: претегля всички възможни подредби на злите
+// според гласовете, водачите и картите „Провал“. Връща null при противоречиви данни.
+export function analyze(st, { useMySide = true } = {}) {
+  const n = st.players.length;
+  const e = EVIL_COUNT[n];
+  const sets = evilSets(n, e);
+  const at = (mask, i) => (mask >> i) & 1;
+  const side = useMySide && st.me !== null ? st.opts.mySide : '';
+
+  const weights = sets.map((mask) => {
+    if (side === 'good' && at(mask, st.me)) return 0;
+    if (side === 'evil' && !at(mask, st.me)) return 0;
+    let w = 1;
+    for (const r of st.rounds) {
+      const k = r.team.length;
+      const evilIn = r.team.filter((i) => at(mask, i)).length;
+      const total = choose(n, k);
+      const z = total + (MODEL.evilLeaderBias - 1) * (total - choose(n - e, k));
+      if (at(mask, r.leader)) w *= ((evilIn > 0 ? MODEL.evilLeaderBias : 1) * total) / z;
+      for (const [id, yes] of Object.entries(r.votes)) {
+        if (at(mask, +id)) {
+          const pYes = evilIn > 0 ? MODEL.evilYesWithEvil : MODEL.evilYesClean;
+          w *= yes ? pYes : 1 - pYes;
+        } else w *= yes ? MODEL.goodYes : 1 - MODEL.goodYes;
+      }
+      if (r.approved && r.fails !== null) w *= binom(evilIn, r.fails, MODEL.failChance);
+    }
+    for (const l of st.lady) {
+      if (!l.said) continue;
+      if (at(mask, l.from)) w *= MODEL.ladyEvil;
+      else w *= (l.said === 'evil') === Boolean(at(mask, l.to)) ? MODEL.ladyTruthGood : 1 - MODEL.ladyTruthGood;
+    }
+    return w;
+  });
+
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) {
+    // Данните противоречат на избраната от теб страна: пробвай без нея.
+    const without = side ? analyze(st, { useMySide: false }) : null;
+    return without && { ...without, ignoredSide: true };
+  }
+  const prior = e / n;
+  const players = st.players.map((p) => {
+    const prob = sets.reduce((a, mask, i) => a + (at(mask, p.id) ? weights[i] : 0), 0) / sum;
+    return { id: p.id, p: prob, level: levelOf(prob, prior), reasons: reasons(st, p.id) };
+  });
+  return { prior, players, evidence: st.rounds.length, side };
 }
