@@ -47,7 +47,9 @@ function snapshot() {
 function undo() {
   const prev = app.history.pop();
   if (!prev) return;
+  const notes = app.st?.notes;
   Object.assign(app, JSON.parse(prev));
+  if (notes && app.st) app.st.notes = notes;
   ui = freshUi();
 }
 
@@ -422,7 +424,20 @@ function viewOver() {
     <div class="nav">${btn('back', '↶ Отмени')}${btn('finish', 'Нова игра', 'primary')}</div>`;
 }
 
-const logList = () => `<ul>${app.st.log.map((l) => `<li><small>${l.at}</small> ${esc(l.text)}</li>`).join('')}</ul>`;
+const logItems = (list) => `<ul>${list.map((l) => `<li><small>${l.at}</small> ${esc(l.text)}</li>`).join('')}</ul>`;
+const logList = () => logItems(app.st.log);
+
+function playersLog() {
+  const st = app.st;
+  return st.players.map((p) => {
+    const events = st.log.filter((l) => l.ids?.includes(p.id));
+    const role = p.role ? E.roleOf(st, p) : null;
+    return `<div class="player ${p.alive ? '' : 'dead'}"><b>${esc(E.label(p))}</b>
+      ${role ? `<span class="tag ${role.side}">${role.name}</span>` : ''}${p.alive ? '' : ' <span class="tag">мъртъв</span>'}
+      ${events.length ? `<details><summary>Събития (${events.length})</summary>${logItems(events)}</details>` : '<p class="muted">Няма записани събития.</p>'}
+      <textarea rows="2" data-note="${p.id}" placeholder="Бележка…">${esc(st.notes?.[p.id] || '')}</textarea></div>`;
+  }).join('');
+}
 
 /* ---------- Прозорци ---------- */
 
@@ -439,7 +454,11 @@ function viewModal() {
       .filter(([k]) => app.screen !== 'game' || app.st.composition[k] || app.st.extraRole === k)
       .map(([, x]) => `<details><summary>${x.name} <span class="tag ${x.side}">${SIDE_NAMES[x.side]}</span></summary><p>${x.desc}</p></details>`).join('')}`).join('') + avalon;
   }
-  if (m.type === 'log') body = `<h3>Дневник</h3>${logList()}`;
+  if (m.type === 'log') {
+    const tab = m.tab || 'all';
+    body = `<h3>Дневник</h3><div class="tabs two">${btn('logTab', 'Общ', tab === 'all' ? 'primary' : '', 'all')}${btn('logTab', 'По играчи', tab === 'players' ? 'primary' : '', 'players')}</div>
+      ${tab === 'all' ? logList() : playersLog()}`;
+  }
   if (m.type === 'settings') {
     const s = app.settings;
     body = `<h3>Настройки</h3>
@@ -553,7 +572,7 @@ function goNext() {
         st.composition.drunk = 0;
         st.composition[role] = (st.composition[role] || 0) + 1;
         st.extraRole = null;
-        E.addLog(st, `Пияницата ${E.label(drunk)} вече е ${roles()[role].name}.`);
+        E.addLog(st, `Пияницата ${E.label(drunk)} вече е ${roles()[role].name}.`, [drunk.id]);
         st.steps = E.buildSteps(st).filter((x) => x.id !== 'drunk');
         st.stepIndex = -1;
       }
@@ -659,7 +678,7 @@ const ACTIONS = {
     const st = app.st;
     const task = st.pending.shift();
     const id = ui.sel[0];
-    if (task.type === 'mayor') { st.mayor = id; E.addLog(st, `Нов кмет: ${E.nameOf(st, id)}.`); }
+    if (task.type === 'mayor') { st.mayor = id; E.addLog(st, `Нов кмет: ${E.nameOf(st, id)}.`, [id]); }
     else E.applyDeaths(st, [{ id, cause: task.type === 'hunter' ? 'Изстрелът на Ловеца' : 'Наемният убиец' }], 'shot');
     ui = freshUi();
   },
@@ -675,7 +694,7 @@ const ACTIONS = {
     snapshot();
     const id = ui.sel[0];
     (st.spared ||= []).push(id);
-    E.addLog(st, `${E.nameOf(st, id)} е оправдан (👍 ${ui.up} / 👎 ${ui.down}).`);
+    E.addLog(st, `${E.nameOf(st, id)} е оправдан (за ${ui.up} / против ${ui.down}).`, [id]);
     ui = freshUi();
   },
   resetVotes() { ui.votes = {}; ui.up = 0; ui.down = 0; },
@@ -684,8 +703,13 @@ const ACTIONS = {
     const p = P(+id);
     if (!confirm(`Да напусне ли ${E.label(p)} играта?`)) return;
     snapshot();
+    if (st.game === 'nv') E.addLog(st, `Гласуване за ${E.label(p)}: за ${ui.up} / против ${ui.down}.`, [p.id]);
+    else {
+      const votes = Object.entries(ui.votes).filter(([, n]) => n > 0);
+      if (votes.length) E.addLog(st, `Гласуване: ${votes.map(([i, n]) => `${E.nameOf(st, +i)} – ${n}`).join(', ')}.`, votes.map(([i]) => +i));
+    }
     if (st.game === 'wolfed' && st.last.lawyer === p.id && !st.powersLost) {
-      E.addLog(st, `Адвокатът спаси ${E.label(p)}. Никой не е прогонен.`);
+      E.addLog(st, `Адвокатът спаси ${E.label(p)}. Никой не е прогонен.`, [p.id]);
       alert('Обяви: никой не е прогонен.');
     } else E.applyDeaths(st, [{ id: p.id, cause: 'Гласуване' }], 'lynch');
     st.lynchedToday = true;
@@ -725,6 +749,7 @@ const ACTIONS = {
   howl() { A.howl(); },
   hide() { ui.hidden = !ui.hidden; },
   modal(type) { ui.modal = { type }; },
+  logTab(tab) { ui.modal.tab = tab; },
   edit(id) { ui.modal = { type: 'edit', id: +id }; },
   editKill() { snapshot(); E.applyDeaths(app.st, [{ id: ui.modal.id, cause: 'Решение на водещия' }], 'manual'); ui.modal = null; },
   editRevive() {
@@ -732,7 +757,7 @@ const ACTIONS = {
     const p = P(ui.modal.id);
     p.alive = true;
     app.st.pending = app.st.pending.filter((t) => t.from !== p.id);
-    E.addLog(app.st, `${E.label(p)} е върнат в играта.`);
+    E.addLog(app.st, `${E.label(p)} е върнат в играта.`, [p.id]);
     ui.modal = null;
   },
   close() { ui.modal = null; },
@@ -763,7 +788,7 @@ root.addEventListener('click', (e) => {
 root.addEventListener('input', (e) => {
   const id = e.target.dataset.note;
   if (id === undefined) return;
-  app.st.notes[id] = e.target.value;
+  (app.st.notes ||= {})[id] = e.target.value;
   save();
 });
 root.addEventListener('change', (e) => {

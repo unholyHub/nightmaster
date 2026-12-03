@@ -89,3 +89,7 @@ details{padding:6px 0}summary{cursor:pointer}
 .quest b .ico{width:30px;height:30px;vertical-align:middle}
 .quest.ok,.quest.bad{background:var(--card)}
 .matrix .ico{width:22px;height:22px}
+.tabs.two{grid-template-columns:repeat(2,1fr)}
+.player.dead{opacity:.65}
+.sheet .player b{margin-right:6px}
+.player.dead summary,.player.dead .tag{text-decoration:none}

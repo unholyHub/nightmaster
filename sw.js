@@ -1,6 +1,6 @@
 // Първо мрежата, за да се виждат веднага новите версии; без интернет се ползва кешът.
 // При всяка нова версия увеличавай номера.
-const CACHE = 'nightmaster-v12';
+const CACHE = 'nightmaster-v13';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/engine.js', 'js/data.js', 'js/audio.js', 'js/avalon.js', 'js/avalon-ui.js', 'js/icons.js', 'icons/ok.svg', 'icons/fail.svg', 'icons/up.svg', 'icons/down.svg',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

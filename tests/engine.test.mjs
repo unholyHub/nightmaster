@@ -117,3 +117,18 @@ test('lynching needs a majority of all voters', () => {
   assert.equal(E.canLynch(st, 4, 4), false);
   assert.equal(E.canLynch(st, 8, 0), false);
 });
+
+test('log entries keep the players they concern, night actions included', () => {
+  const st = E.newState('wolfed', ['A', 'B', 'C', 'D', 'E', 'F'], { werewolf: 1, seer: 1, villager: 4 });
+  E.assignRole(st, 0, 'werewolf'); E.assignRole(st, 1, 'seer'); E.fillVillagers(st);
+  E.startNight(st);
+  st.actions.werewolf = [2];
+  st.actions.seer = [0];
+  E.finishNight(st, [{ id: 2, cause: 'Върколаци' }]);
+  const of = (id) => st.log.filter((l) => l.ids.includes(id)).map((l) => l.text);
+  assert.ok(of(2).some((t) => t.includes('Върколак') && t.includes('3. C')));
+  assert.ok(of(2).some((t) => t.includes('умира')));
+  assert.ok(of(1).some((t) => t.includes('Ясновидка') && t.includes('1. A')));
+  assert.ok(of(0).some((t) => t.includes('Ясновидка')));
+  assert.deepEqual(st.notes, {});
+});

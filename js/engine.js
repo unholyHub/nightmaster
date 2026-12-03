@@ -10,7 +10,7 @@ export function newState(game, names, composition, extraRole = null) {
     lovers: [], charmed: [], mayor: null,
     used: {}, last: {},
     powersLost: false, wolvesSick: false, innkeeper: null, bite: null,
-    pending: [], log: [],
+    pending: [], log: [], notes: {},
   };
 }
 
@@ -22,7 +22,36 @@ export const aliveWith = (st, role) => st.players.filter((p) => p.alive && p.rol
 // Играчите се показват с номера на мястото си: "3. Вики".
 export const label = (p) => `${p.id + 1}. ${p.name}`;
 export const nameOf = (st, id) => (byId(st, id) ? label(byId(st, id)) : '?');
-export const addLog = (st, text) => st.log.push({ at: st.phase === 'night' ? `Нощ ${st.night}` : `Ден ${st.day}`, text });
+// ids са играчите, които засяга записът; по тях се прави дневникът на всеки играч.
+export const addLog = (st, text, ids = []) => st.log.push({ at: st.phase === 'night' ? `Нощ ${st.night}` : `Ден ${st.day}`, text, ids: [...new Set(ids)] });
+
+// Записва нощните действия в дневника, за да се виждат при участниците.
+function logActions(st) {
+  const stepRole = Object.fromEntries(NIGHT[st.game].map((s) => [s.id, s.role]));
+  const names = (list) => list.map((id) => nameOf(st, id)).join(', ');
+  for (const [id, v] of Object.entries(st.actions)) {
+    const role = stepRole[id] || id;
+    const title = GAMES[st.game].roles[role]?.name || id;
+    const actors = st.players.filter((p) => p.role === role).map((p) => p.id);
+    let targets = [];
+    let text = '';
+    if (id === 'sorceress') {
+      const parts = [];
+      if (v.heal != null) { parts.push(`лекува ${nameOf(st, v.heal)}`); targets.push(v.heal); }
+      if (v.poison != null) { parts.push(`отравя ${nameOf(st, v.poison)}`); targets.push(v.poison); }
+      text = parts.join(', ');
+    } else if (id === 'hero') {
+      if (v.save != null) { targets = [v.save]; text = `спасява ${nameOf(st, v.save)}`; }
+    } else if (id === 'sword') {
+      targets = [...v];
+      text = `меч за ${nameOf(st, v[0])}, който убива ${nameOf(st, v[1])}`;
+    } else if (Array.isArray(v) && v.length) {
+      targets = v;
+      text = names(v);
+    }
+    if (text) addLog(st, `${title}: ${text}`, [...actors, ...targets]);
+  }
+}
 
 const isWolf = (p) => p.role === 'werewolf' || p.role === 'alpha';
 export const isEvil = (st, p) => ['wolf', 'vamp'].includes(roleOf(st, p).side);
@@ -234,7 +263,7 @@ export function applyDeaths(st, deaths, how = 'night') {
     if (!p || !p.alive) continue;
     p.alive = false;
     done.push({ id, cause });
-    addLog(st, `${label(p)} (${p.role ? roleOf(st, p).name : 'неизвестна роля'}) ${h === 'lynch' ? 'е прогонен' : 'умира'}: ${cause}.`);
+    addLog(st, `${label(p)} (${p.role ? roleOf(st, p).name : 'неизвестна роля'}) ${h === 'lynch' ? 'е прогонен' : 'умира'}: ${cause}.`, [id]);
 
     if (st.lovers.includes(id)) {
       const other = st.lovers.find((x) => x !== id);
@@ -259,6 +288,7 @@ export function applyDeaths(st, deaths, how = 'night') {
 // Записва еднократните умения и ефектите, после прилага жертвите.
 export function finishNight(st, deaths) {
   const a = st.actions;
+  logActions(st);
   const res = resolveNight(st);
   st.last = { herbalist: a.herbalist?.[0], lawyer: a.lawyer?.[0], dentist: a.dentist?.[0] };
   if (a.gipsy?.length === 2) st.lovers = [...a.gipsy];
@@ -291,7 +321,7 @@ export function resolveBite(st) {
   const p = byId(st, id);
   if (!p.alive) return { id: null };
   if (p.role === 'cook' || st.used.bless === id) {
-    addLog(st, `Ухапването на ${label(p)} не подейства.`);
+    addLog(st, `Ухапването на ${label(p)} не подейства.`, [id]);
     return { id: null };
   }
   applyDeaths(st, [{ id, cause: 'Ухапване от вампир' }], 'bite');
