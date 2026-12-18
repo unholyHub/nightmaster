@@ -1,7 +1,7 @@
 import { GAMES, SIDE_NAMES, NIGHT, SCRIPT } from './data.js';
 import * as E from './engine.js';
 import * as A from './audio.js';
-import { UP, DOWN } from './icons.js';
+import { UP, DOWN, ic } from './icons.js';
 import * as V from './avalon.js';
 import { createAvalon } from './avalon-ui.js';
 
@@ -84,23 +84,23 @@ const isAvalon = () => (app.st && app.screen === 'game' ? app.st.game : app.setu
 
 function viewHome() {
   return `<section class="hero"><div class="moon"></div><h1>NightMaster</h1><p>Помощник на водещия</p></section>
-    ${app.st ? btn('resume', '▶ Продължи играта', 'primary big') : ''}
+    ${app.st ? btn('resume', `${ic('play')} Продължи играта`, 'primary big') : ''}
     ${[...Object.entries(GAMES), ['avalon', { title: 'Авалон', subtitle: 'Записки за играч или водене на играта' }]].map(([id, g]) => `<button class="card pick" data-act="game" data-arg="${id}"><b>${g.title}</b><small>${g.subtitle}</small></button>`).join('')}
-    ${btn('modal', '📖 Справка за ролите', '', 'help')}`;
+    ${btn('modal', `${ic('book')} Справка за ролите`, '', 'help')}`;
 }
 
 function viewPlayers() {
   const { names } = app.setup;
   const groups = Object.keys(app.groups);
   return `<h2>Играчи (${names.length})</h2>
-    <p class="muted">Подреди ги по часовниковата стрелка, както седят. Плъзни за ⠿, за да преместиш.</p>
+    <p class="muted">Подреди ги по часовниковата стрелка, както седят. Плъзни за ${ic('grip')}, за да преместиш.</p>
     <form class="row" data-form="addName"><input name="name" placeholder="Име" autocomplete="off" maxlength="20">
       <button class="btn primary">Добави</button></form>
-    <ol class="list players">${names.map((n, i) => `<li data-name="${esc(n)}"><span class="handle" aria-label="Премести">⠿</span><span class="name">${i + 1}. ${esc(n)}</span>
-      <span>${btn('up', '↑', 'small', i)}${btn('down', '↓', 'small', i)}${btn('del', '✕', 'small', i)}</span></li>`).join('')}</ol>
+    <ol class="list players">${names.map((n, i) => `<li data-name="${esc(n)}"><span class="handle" aria-label="Премести">${ic('grip')}</span><span class="name">${i + 1}. ${esc(n)}</span>
+      <span>${btn('up', ic('chevUp', 'Нагоре'), 'small', i)}${btn('down', ic('chevDown', 'Надолу'), 'small', i)}${btn('del', ic('close', 'Премахни'), 'small', i)}</span></li>`).join('')}</ol>
     <p class="muted">Примерни играчи за проба:</p>
     <div class="wrap">${(isAvalon() ? [5, 7, 8, 10] : [6, 8, 11, 12, 15]).map((n) => btn('sample', n, 'small', n)).join('')}</div>
-    ${groups.length ? `<h3>Запазени компании</h3><div class="wrap">${groups.map((g) => btn('loadGroup', `${esc(g)} (${app.groups[g].length})`, '', g) + btn('delGroup', '✕', 'small', g)).join('')}</div>` : ''}
+    ${groups.length ? `<h3>Запазени компании</h3><div class="wrap">${groups.map((g) => btn('loadGroup', `${esc(g)} (${app.groups[g].length})`, '', g) + btn('delGroup', ic('close', 'Изтрий'), 'small', g)).join('')}</div>` : ''}
     <form class="row" data-form="saveGroup"><input name="group" placeholder="Запази компанията като…" maxlength="20"><button class="btn">Запази</button></form>
     ${isAvalon() && (names.length < 5 || names.length > 10) ? '<p class="warnText">Авалон се играе от 5 до 10 души.</p>' : ''}
     <div class="nav">${btn('home', '← Назад')}${btn('toComp', 'Състав →', 'primary', '', isAvalon() ? names.length < 5 || names.length > 10 : names.length < 4)}</div>`;
@@ -136,14 +136,14 @@ function viewRoles() {
     <ul class="list">${names.map((n, i) => `<li><span>${i + 1}. ${esc(n)}</span><select data-change="role" data-arg="${i}">
       <option value="">неизвестна</option>${Object.keys(comp).filter((k) => comp[k] && (picked[i] === k || left(k) > 0)).map((k) => `<option value="${k}" ${picked[i] === k ? 'selected' : ''}>${g.roles[k].name}</option>`).join('')}
     </select></li>`).join('')}</ul>
-    <div class="nav">${btn('toComp', '← Състав')}${btn('begin', '🌙 Започни', 'primary')}</div>`;
+    <div class="nav">${btn('toComp', '← Състав')}${btn('begin', `${ic('moon')} Започни`, 'primary')}</div>`;
 }
 
 /* ---------- Нощ ---------- */
 
 const currentStep = () => app.st.steps[app.st.stepIndex];
 const stepDef = (id) => NIGHT[app.st.game].find((s) => s.id === id);
-const sayBox = (text) => `<div class="say"><p>„${text}“</p>${btn('speak', '🔊', 'small', text)}</div>`;
+const sayBox = (text) => `<div class="say"><p>„${text}“</p>${btn('speak', ic('speaker', 'Прочети на глас'), 'small', text)}</div>`;
 
 function holdersOf(def) {
   return app.st.players.filter((p) => (def.group || [def.role]).includes(p.role));
@@ -200,9 +200,9 @@ function stepBody(def, step) {
     const dead = E.resolveNight({ ...st, actions: { ...a, sorceress: undefined, hero: undefined } }).deaths;
     const cur = a.sorceress || {};
     return `<p>Жертви тази нощ: ${dead.length ? dead.map((d) => N(d.id)).join(', ') : 'няма'}</p>
-      <h3>🧪 Спаси ${st.used.heal ? '(използвано)' : ''}</h3>
+      <h3>${ic('flask')} Спаси ${st.used.heal ? '(използвано)' : ''}</h3>
       ${st.used.heal || !dead.length ? '' : chips(dead.map((d) => P(d.id)), [cur.heal], 'heal')}
-      <h3>☠️ Убий ${st.used.poison ? '(използвано)' : ''}</h3>
+      <h3>${ic('skull')} Убий ${st.used.poison ? '(използвано)' : ''}</h3>
       ${st.used.poison ? '' : chips(live, [cur.poison], 'poison')}`;
   }
   if (def.pick === 'hero') {
@@ -270,12 +270,12 @@ function viewNight() {
     const passive = st.night === 1 ? E.passiveUnidentified(st) : [];
     if (passive.length) {
       const k = passive[0];
-      return `<h2>🌙 Нощ 1: кой кой е</h2>${sayBox(SCRIPT.night[st.game])}
+      return `<h2>${ic('moon')} Нощ 1: кой кой е</h2>${sayBox(SCRIPT.night[st.game])}
         <p class="muted">Тези роли нямат собствена нощна стъпка. Събуди ги една по една.</p>
         ${sayBox(`${roles()[k].name}, отвори очи.`)}${identifyPanel(k)}
         <div class="nav">${btn('back', '← Назад', '', '', !app.history.length)}${btn('skipIdentify', 'Тази карта не е раздадена', '', k)}</div>`;
     }
-    return `<h2>🌙 Нощ ${st.night}</h2>${sayBox(SCRIPT.night[st.game])}
+    return `<h2>${ic('moon')} Нощ ${st.night}</h2>${sayBox(SCRIPT.night[st.game])}
       ${st.game === 'wolfed' ? `<p class="muted">${SCRIPT.noise}</p>` : ''}
       ${btn('next', 'Всички спят →', 'primary big')}`;
   }
@@ -297,7 +297,7 @@ function viewNight() {
   if (step.fake) {
     return `${head}<div class="card fake"><h3>Фалшиво събуждане</h3><p>${step.why}. Кажи репликата, изчакай и продължи.</p></div>${foot}`;
   }
-  return `${head}${def.hint ? `<p class="muted">💡 ${def.hint}</p>` : ''}
+  return `${head}${def.hint ? `<p class="muted">${ic('bulb')} ${def.hint}</p>` : ''}
     ${identify ? identifyPanel(identify) : stepBody(def, step)}${foot}`;
 }
 
@@ -314,7 +314,7 @@ function viewDawn() {
   if (!ui.checked) ui.checked = res.deaths.map((d) => d.id);
   const cause = Object.fromEntries(res.deaths.map((d) => [d.id, d.cause]));
   const silenced = st.actions.dentist?.[0];
-  return `<h2>🌅 Разсъмване</h2>
+  return `<h2>${ic('sunrise')} Разсъмване</h2>
     <p class="muted">Предложени жертви. Докосни играч, за да коригираш.</p>
     ${chips(E.alive(st), ui.checked, 'check')}
     <ul>${ui.checked.map((id) => `<li><b>${N(id)}</b>: ${cause[id] || 'Решение на водещия'}</li>`).join('') || '<li>Никой не умира.</li>'}</ul>
@@ -322,7 +322,7 @@ function viewDawn() {
       ${res.notes.map((n) => `<li>${esc(n)}</li>`).join('')}
       ${res.bite !== null ? `<li>Ухапан: <b>${N(res.bite)}</b> (умира в края на деня)</li>` : ''}
       ${silenced !== undefined ? `<li>Мълчи днес: <b>${N(silenced)}</b></li>` : ''}
-      ${st.actions.gipsy?.length === 2 ? `<li>Влюбени: ${st.actions.gipsy.map(N).join(' ♥ ')}</li>` : ''}
+      ${st.actions.gipsy?.length === 2 ? `<li>Влюбени: ${st.actions.gipsy.map(N).join(` ${ic('heart', 'и')} `)}</li>` : ''}
     </ul></div>
     <div class="nav">${btn('back', '← Назад')}${btn('dawn', 'Обяви деня →', 'primary')}</div>`;
 }
@@ -341,7 +341,7 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function timerCard() {
   return `<div class="card timer"><div id="clock">${fmt(timer.id || timer.left ? timer.left : app.settings.timer)}</div><div class="wrap">
-      ${btn('timerToggle', timer.id ? '⏸ Пауза' : '▶ Старт', 'primary')}${btn('timerReset', '↺')}${btn('timerAdd', '−1 мин', 'small', -60)}${btn('timerAdd', '+1 мин', 'small', 60)}</div></div>`;
+      ${btn('timerToggle', timer.id ? `${ic('pause')} Пауза` : `${ic('play')} Старт`, 'primary')}${btn('timerReset', ic('reset', 'Нулирай'))}${btn('timerAdd', '−1 мин', 'small', -60)}${btn('timerAdd', '+1 мин', 'small', 60)}</div></div>`;
 }
 
 function statusBar() {
@@ -373,7 +373,7 @@ function viewDay() {
     const thumb = (act, icon, count) => `<div>${btn(act, `${icon} ${count}`, 'big', '', none || full)}${btn(`${act}Minus`, '−1', 'small', '', !count)}</div>`;
     vote = `<p class="muted">Номинация + подкрепа, защита, после палци. Номинираният не гласува. Нужни са поне ${E.majority(n)} ${UP} от ${n}.</p>
       <label class="field">Номиниран<select data-change="nominee"><option value="">избери…</option>${E.alive(st).filter((p) => !spared.includes(p.id)).map((p) => `<option value="${p.id}" ${ui.sel[0] === p.id ? 'selected' : ''}>${esc(E.label(p))}</option>`).join('')}</select></label>
-      <div class="tally">${thumb('upVote', UP, ui.up)}${thumb('downVote', DOWN, ui.down)}${btn('resetVotes', '↺', 'small')}</div>
+      <div class="tally">${thumb('upVote', UP, ui.up)}${thumb('downVote', DOWN, ui.down)}${btn('resetVotes', ic('reset', 'Нулирай'), 'small')}</div>
       <p class="${cast > n ? 'warnText' : 'muted'}">Гласували ${cast} от ${n}${full ? ' · всички са гласували' : ''}</p>
       ${spared.length ? `<p class="muted">Вече номинирани днес: ${spared.map(N).join(', ')}</p>` : ''}
       ${btn('lynch', 'Линчувай', 'danger big', ui.sel[0] ?? '', none || !E.canLynch(st, ui.up, ui.down))}
@@ -386,24 +386,24 @@ function viewDay() {
     const total = entries.reduce((s, [, n]) => s + n, 0);
     const cap = E.voteCap(st, ui.votes);
     vote = `<p class="muted">Най-много гласове → защита → второ гласуване. Равен вот: никой не напуска. Всички са длъжни да гласуват, но не за себе си.</p>
-      <ul class="list">${E.alive(st).map((p) => `<li class="${top.includes(p.id) ? 'lead' : ''}"><span>${esc(E.label(p))}${st.mayor === p.id ? ' 🎖️' : ''}</span>
+      <ul class="list">${E.alive(st).map((p) => `<li class="${top.includes(p.id) ? 'lead' : ''}"><span>${esc(E.label(p))}${st.mayor === p.id ? ` ${ic('medal', 'кмет')}` : ''}</span>
         <span>${btn('voteMinus', '−', 'small', p.id, !ui.votes[p.id])}<b class="num">${ui.votes[p.id] || 0}</b>${btn('votePlus', '+', 'small', p.id, total >= cap || (ui.votes[p.id] || 0) >= v - 1 || (cap > v && total === v && !top.includes(p.id)))}</span></li>`).join('')}</ul>
-      <p class="${total > v + 1 ? 'warnText' : 'muted'}">Подадени ${total} от ${v}${cap > v && total === v ? ' · равенство: кметът дава втори глас' : total >= v ? ' · всички са гласували' : ` · остават ${v - total}`}${total > v + 1 ? ' ⚠️ твърде много, нулирай' : ''}</p>
-      <div class="nav">${btn('resetVotes', '↺ Ново гласуване')}${btn('lynch', top.length === 1 ? `Прогони ${N(top[0])}` : top.length > 1 ? 'Равен вот' : 'Прогони', 'danger', top[0] ?? '', top.length !== 1 || total < v || total > v + 1)}</div>`;
+      <p class="${total > v + 1 ? 'warnText' : 'muted'}">Подадени ${total} от ${v}${cap > v && total === v ? ' · равенство: кметът дава втори глас' : total >= v ? ' · всички са гласували' : ` · остават ${v - total}`}${total > v + 1 ? ` ${ic('alert')} твърде много, нулирай` : ''}</p>
+      <div class="nav">${btn('resetVotes', `${ic('reset')} Ново гласуване`)}${btn('lynch', top.length === 1 ? `Прогони ${N(top[0])}` : top.length > 1 ? 'Равен вот' : 'Прогони', 'danger', top[0] ?? '', top.length !== 1 || total < v || total > v + 1)}</div>`;
   }
 
-  return `<h2>☀️ Ден ${st.day}</h2>${statusBar()}
-    ${wins.map((w) => `<div class="card win"><b>🏆 ${w.team}?</b><p>${esc(w.why)}</p>${btn('end', 'Край на играта', 'primary', w.team)}</div>`).join('')}
+  return `<h2>${ic('sun')} Ден ${st.day}</h2>${statusBar()}
+    ${wins.map((w) => `<div class="card win"><b>${ic('trophy')} ${w.team}?</b><p>${esc(w.why)}</p>${btn('end', 'Край на играта', 'primary', w.team)}</div>`).join('')}
     ${sayBox(SCRIPT.day[st.game])}
     ${lost.length ? `<ul>${lost.map((id) => `<li>${N(id)} напуска и разкрива картата си</li>`).join('')}</ul>` : '<p>Тази нощ никой не умря.</p>'}
-    ${silenced !== undefined && P(silenced).alive ? `<p class="warnText">🤫 ${N(silenced)} не участва в дискусията.</p>` : ''}
+    ${silenced !== undefined && P(silenced).alive ? `<p class="warnText">${ic('hush')} ${N(silenced)} не участва в дискусията.</p>` : ''}
     ${innk}
     ${st.game === 'wolfed' ? `<label class="field">Кмет<select data-change="mayor"><option value="">няма</option>${E.alive(st).map((p) => `<option value="${p.id}" ${st.mayor === p.id ? 'selected' : ''}>${esc(E.label(p))}</option>`).join('')}</select></label>` : ''}
     ${timerCard()}
-    <h3>⚖️ Гласуване</h3>${vote}
+    <h3>${ic('scales')} Гласуване</h3>${vote}
     <h3>Играчи</h3><p class="muted">Докосни за ръчна корекция.</p>
     ${chips(st.players, [], 'edit')}
-    <div class="nav">${btn('back', '↶ Отмени')}${btn('endDay', '🌙 Край на деня', 'primary')}</div>`;
+    <div class="nav">${btn('back', `${ic('undo')} Отмени`)}${btn('endDay', `${ic('moon')} Край на деня`, 'primary')}</div>`;
 }
 
 function viewDayEnd() {
@@ -412,16 +412,16 @@ function viewDayEnd() {
   const wins = E.checkWinner(st);
   return `<h2>Край на ден ${st.day}</h2>${statusBar()}
     ${st.game === 'nv' ? sayBox(ui.biteText || 'Никой не умря от ухапване през изминалата нощ.') : ''}
-    ${wins.map((w) => `<div class="card win"><b>🏆 ${w.team}?</b><p>${esc(w.why)}</p>${btn('end', 'Край на играта', 'primary', w.team)}</div>`).join('')}
-    <div class="nav">${btn('back', '↶ Отмени')}${btn('night', '🌙 Следваща нощ', 'primary')}</div>`;
+    ${wins.map((w) => `<div class="card win"><b>${ic('trophy')} ${w.team}?</b><p>${esc(w.why)}</p>${btn('end', 'Край на играта', 'primary', w.team)}</div>`).join('')}
+    <div class="nav">${btn('back', `${ic('undo')} Отмени`)}${btn('night', `${ic('moon')} Следваща нощ`, 'primary')}</div>`;
 }
 
 function viewOver() {
   const st = app.st;
-  return `<h2>🏆 ${esc(st.winner)}</h2>
+  return `<h2>${ic('trophy')} ${esc(st.winner)}</h2>
     <ul class="list">${st.players.map((p) => `<li class="${p.alive ? '' : 'dead'}"><span>${esc(E.label(p))}</span>${roleTag(p)}</li>`).join('')}</ul>
     <h3>Дневник</h3>${logList()}
-    <div class="nav">${btn('back', '↶ Отмени')}${btn('finish', 'Нова игра', 'primary')}</div>`;
+    <div class="nav">${btn('back', `${ic('undo')} Отмени`)}${btn('finish', 'Нова игра', 'primary')}</div>`;
 }
 
 const logItems = (list) => `<ul>${list.map((l) => `<li><small>${l.at}</small> ${esc(l.text)}</li>`).join('')}</ul>`;
@@ -467,15 +467,15 @@ function viewModal() {
       <label class="check"><input type="checkbox" data-change="autoSpeak" ${s.autoSpeak ? 'checked' : ''}> Чети репликите автоматично</label>
       <label class="field">Таймер (минути)<input type="number" min="1" max="30" value="${s.timer / 60}" data-change="timerLen"></label>
       <p class="muted">${A.bulgarianVoice() ? `Български глас: ${esc(A.bulgarianVoice().name)}` : 'Не е открит български глас в този браузър.'}</p>
-      ${btn('speak', '🗣️ Проба на гласа', '', 'Нощта настъпва. Всички затворете очи.')}
-      ${btn('ambient', A.ambientOn() ? '🔇 Спри нощния вятър' : '🌬️ Нощен вятър')}${btn('howl', '🐺 Вой')}
+      ${btn('speak', `${ic('voice')} Проба на гласа`, '', 'Нощта настъпва. Всички затворете очи.')}
+      ${btn('ambient', A.ambientOn() ? `${ic('mute')} Спри нощния вятър` : `${ic('wind')} Нощен вятър`)}${btn('howl', `${ic('howl')} Вой`)}
       ${app.st ? btn('finish', 'Прекрати играта', 'danger') : ''}`;
   }
   if (m.type === 'edit') {
     const p = P(m.id);
     body = `<h3>${esc(E.label(p))}</h3>
       <label class="field">Роля<select data-change="editRole"><option value="">неизвестна</option>${Object.entries(roles()).map(([k, x]) => `<option value="${k}" ${p.role === k ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
-      ${p.alive ? btn('editKill', '☠️ Убий (с последиците)', 'danger') : btn('editRevive', '✚ Върни в играта')}`;
+      ${p.alive ? btn('editKill', `${ic('skull')} Убий (с последиците)`, 'danger') : btn('editRevive', `${ic('plus')} Върни в играта`)}`;
   }
   return `<div class="overlay"><div class="sheet">${body}${btn('close', 'Затвори', 'primary')}</div></div>`;
 }
@@ -516,10 +516,10 @@ function render() {
     body = { night: viewNight, day: viewDay, dayEnd: viewDayEnd, over: viewOver }[st.phase]();
   } else body = (VIEWS[app.screen] || viewHome)();
 
-  const header = `<header>${btn('home', '⌂', 'small')}<span>${st && app.screen === 'game' ? GAME_TITLES[st.game] + (st.mode === 'host' ? ' · водещ' : '') : ''}</span><span>
-    ${st && app.screen === 'game' ? btn('hide', '🙈', 'small') + (st.game === 'avalon' ? '' : btn('modal', '📜', 'small', 'log')) : ''}
-    ${btn('modal', '📖', 'small', 'help')}${btn('modal', '⚙️', 'small', 'settings')}</span></header>`;
-  const cover = ui.hidden ? '<button class="cover" data-act="hide">🌙<small>Докосни, за да покажеш</small></button>' : '';
+  const header = `<header>${btn('home', ic('home', 'Начало'), 'small')}<span>${st && app.screen === 'game' ? GAME_TITLES[st.game] + (st.mode === 'host' ? ' · водещ' : '') : ''}</span><span>
+    ${st && app.screen === 'game' ? btn('hide', ic('eyeOff', 'Скрий екрана'), 'small') + (st.game === 'avalon' ? '' : btn('modal', ic('scroll', 'Дневник'), 'small', 'log')) : ''}
+    ${btn('modal', ic('book', 'Справка'), 'small', 'help')}${btn('modal', ic('gear', 'Настройки'), 'small', 'settings')}</span></header>`;
+  const cover = ui.hidden ? `<button class="cover" data-act="hide">${ic('moon')}<small>Докосни, за да покажеш</small></button>` : '';
   const y = window.scrollY;
   root.innerHTML = `${header}<main>${body}</main>${viewModal()}${cover}`;
   const key = `${app.screen}|${st?.phase}|${st?.history?.length}|${st?.night}|${st?.stepIndex}|${st?.pending?.length}`;

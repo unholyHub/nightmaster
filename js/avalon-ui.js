@@ -1,6 +1,6 @@
 // Екрани и действия за Авалон: записки на играч и режим „водещ“. Общите помощни функции идват от app.js през ctx.
 import * as V from './avalon.js';
-import { OK, FAIL, UP, DOWN } from './icons.js';
+import { OK, FAIL, UP, DOWN, ic } from './icons.js';
 
 const MARKS = { good: 'Добър', sus: 'Съмнителен', evil: 'Зъл' };
 
@@ -56,7 +56,7 @@ export function createAvalon(ctx) {
     const left = (k) => cards[k] - names.filter((_, i) => roles[i] === k).length;
     return `<h3>Роли</h3>
       <p class="muted">${Object.entries(cards).map(([k, c]) => `${V.ROLES[k].name}${c > 1 ? ` ×${c}` : ''}`).join(', ')}</p>
-      <div class="wrap">${btn('avDeal', '🎲 Раздай на случаен принцип', 'small')}${btn('avClearRoles', 'Изчисти', 'small')}</div>
+      <div class="wrap">${btn('avDeal', `${ic('dice')} Раздай на случаен принцип`, 'small')}${btn('avClearRoles', 'Изчисти', 'small')}</div>
       <ul class="list">${names.map((name, i) => `<li><span>${i + 1}. ${esc(name)}</span><select data-change="avRole" data-arg="${i}">
         <option value="">избери…</option>${Object.keys(cards).filter((k) => roles[i] === k || left(k) > 0).map((k) => `<option value="${k}" ${roles[i] === k ? 'selected' : ''}>${V.ROLES[k].name}</option>`).join('')}
       </select></li>`).join('')}</ul>
@@ -109,7 +109,7 @@ export function createAvalon(ctx) {
       return `<li><span><b>${i + 1}) Мисия ${r.mission + 1}</b> · лидер ${label(r.leader)}<br>Отбор: ${list(r.team)}<br>
         ${r.approved ? 'Одобрен' : 'Отхвърлен'}${r.fails !== null ? ` · „Провал“: <b>${r.fails}</b>` : ''}
         ${yes.length ? `<br>${UP} ${list(yes)}` : ''}${no.length ? `<br>${DOWN} ${list(no)}` : ''}</span>
-        <span>${btn('avEdit', '✎', 'small', i)}${btn('avRemove', '✕', 'small', i)}</span></li>`;
+        <span>${btn('avEdit', ic('edit', 'Редактирай'), 'small', i)}${btn('avRemove', ic('close', 'Премахни'), 'small', i)}</span></li>`;
     }).reverse().join('')}</ul>`;
   }
 
@@ -119,8 +119,8 @@ export function createAvalon(ctx) {
     const names = s.players.map((p) => p.name);
     const x = V.ladyState(s);
     // Само последната проверка може да се изтрие, за да остане веригата вярна.
-    const done = `<h3>🌊 Дамата от езерото</h3>
-      <ul class="list">${s.lady.map((l, i) => `<li><span>${label(l.from)} провери ${label(l.to)}${l.said ? ` и каза: <b>${MARKS[l.said]}</b>` : ''}${host() ? ` <small class="muted">(всъщност: ${MARKS[V.sideOf(s.roles[l.to])]})</small>` : ''}</span>${i === s.lady.length - 1 ? btn('avLadyRemove', '✕', 'small', i) : ''}</li>`).join('')}</ul>`;
+    const done = `<h3>${ic('wave')} Дамата от езерото</h3>
+      <ul class="list">${s.lady.map((l, i) => `<li><span>${label(l.from)} провери ${label(l.to)}${l.said ? ` и каза: <b>${MARKS[l.said]}</b>` : ''}${host() ? ` <small class="muted">(всъщност: ${MARKS[V.sideOf(s.roles[l.to])]})</small>` : ''}</span>${i === s.lady.length - 1 ? btn('avLadyRemove', ic('close', 'Премахни'), 'small', i) : ''}</li>`).join('')}</ul>`;
     if (!x.available) {
       const wait = !V.status(s) && x.after ? `Следващата проверка е след приключена мисия ${x.after}.` : 'Няма повече проверки.';
       return `${done}<p class="muted">Дамата е у <b>${label(x.holder)}</b>. ${wait}</p>`;
@@ -181,15 +181,15 @@ export function createAvalon(ctx) {
     const s = st();
     const group = (side, title) => `<h3>${title}</h3><ul class="list">${ids().filter((id) => V.sideOf(s.roles[id]) === side)
       .map((id) => `<li><span>${label(id)}</span>${roleTag(s.roles[id])}</li>`).join('')}</ul>`;
-    return `<p class="muted">Скрий екрана с 🙈, когато го оставяш на масата.</p>${group('good', 'Добри')}${group('evil', 'Зли')}${sightingsCard()}`;
+    return `<p class="muted">Скрий екрана с ${ic('eyeOff')}, когато го оставяш на масата.</p>${group('good', 'Добри')}${group('evil', 'Зли')}${sightingsCard()}`;
   }
 
   function tableTab() {
     const s = st();
     if (!s.rounds.length) return '<p class="muted">Още няма записани предложения.</p>';
-    return `<p class="muted">Колона = предложение. Оцветено = бил е в отбора. ★ = лидер. ${UP}/${DOWN} = как е гласувал.</p>
+    return `<p class="muted">Колона = предложение. Оцветено = бил е в отбора. ${ic('star')} = лидер. ${UP}/${DOWN} = как е гласувал.</p>
       <div class="matrix"><table><tr><th>Играч</th>${s.rounds.map((r) => `<th>М${r.mission + 1}<br>${r.approved ? (r.fails === null ? '…' : r.fails >= V.failsNeeded(s, r.mission) ? FAIL : OK) : '—'}</th>`).join('')}</tr>
-      ${ids().map((id) => `<tr><th class="${mark(id)}">${label(id)}</th>${s.rounds.map((r) => `<td class="${r.team.includes(id) ? 'team' : ''}">${r.leader === id ? '★' : ''}${id in r.votes ? (r.votes[id] ? UP : DOWN) : '·'}</td>`).join('')}</tr>`).join('')}
+      ${ids().map((id) => `<tr><th class="${mark(id)}">${label(id)}</th>${s.rounds.map((r) => `<td class="${r.team.includes(id) ? 'team' : ''}">${r.leader === id ? ic('star', 'лидер') : ''}${id in r.votes ? (r.votes[id] ? UP : DOWN) : '·'}</td>`).join('')}</tr>`).join('')}
       </table></div><p class="muted">— отхвърлен отбор · ${OK} успех · ${FAIL} провал</p>`;
   }
 
@@ -234,7 +234,7 @@ export function createAvalon(ctx) {
     const tab = tabs[ui().tab] ? ui().tab : 'game';
     return `${board()}<div class="tabs ${host() ? '' : 'four'}">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
       ${tabs[tab][1]()}
-      <div class="nav">${btn('back', '↶ Отмени', '', '', !ctx.app().history.length)}${btn('finish', 'Нова игра')}</div>`;
+      <div class="nav">${btn('back', `${ic('undo')} Отмени`, '', '', !ctx.app().history.length)}${btn('finish', 'Нова игра')}</div>`;
   }
 
   // Всяка промяна се записва за "Отмени"; избраният раздел остава.
