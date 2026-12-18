@@ -76,8 +76,9 @@ export function newNotes(names, opts) {
   };
 }
 
-// leader и mission са null, докато не бъдат сменени на ръка.
-export function emptyDraft() { return { leader: null, mission: null, team: [], votes: {}, edit: null }; }
+// leader, mission и team са null, докато не бъдат сменени на ръка.
+// Докато отборът не е пипан, в него е само лидерът (обикновено той ходи на мисията).
+export function emptyDraft() { return { leader: null, mission: null, team: null, votes: {}, edit: null }; }
 
 export const teamSize = (st, i) => TEAM_SIZES[st.players.length][i];
 export const failsNeeded = (st, i) => (i === 3 && st.players.length >= 7 ? 2 : 1);
@@ -104,7 +105,8 @@ export const nextMission = (st) => Math.max(0, missions(st).findIndex((m) => !m)
 
 export function current(st) {
   const d = st.draft;
-  return { ...d, leader: d.leader ?? nextLeader(st), mission: d.mission ?? nextMission(st) };
+  const leader = d.leader ?? nextLeader(st);
+  return { ...d, leader, mission: d.mission ?? nextMission(st), team: d.team ?? [leader] };
 }
 
 // Одобрена мисия, за която още не са записани картите.

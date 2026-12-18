@@ -259,7 +259,7 @@ export function createAvalon(ctx) {
     avTeam(id) {
       change((s) => {
         const d = V.current(s);
-        const team = [...s.draft.team];
+        const team = [...d.team];
         ctx.toggle(team, +id, V.teamSize(s, d.mission));
         s.draft.team = team;
       });
@@ -274,7 +274,7 @@ export function createAvalon(ctx) {
     },
     avAll(which) {
       change((s) => {
-        const { team } = s.draft;
+        const { team } = V.current(s);
         if (which === 'team') team.forEach((id) => { s.draft.votes[id] = true; });
         else if (which === 'others') s.players.filter((p) => !team.includes(p.id)).forEach((p) => { s.draft.votes[p.id] = false; });
         else s.draft.votes = which ? Object.fromEntries(s.players.map((p) => [p.id, which === 'yes'])) : {};
@@ -330,7 +330,7 @@ export function createAvalon(ctx) {
     avSide(v) { options().mySide = v; },
     avLeader(v) { options().leader = v; },
     avDraftLeader(v) { change((s) => { s.draft.leader = +v; }); },
-    avDraftMission(v) { change((s) => { s.draft.mission = +v; s.draft.team = []; }); },
+    avDraftMission(v) { change((s) => { s.draft.mission = +v; s.draft.team = null; }); },
     avLady(v, el) { ui().lady[el.dataset.arg] = v; },
   };
 

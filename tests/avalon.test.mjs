@@ -165,3 +165,14 @@ test('player notes are unchanged by the host fields', () => {
   assert.deepEqual(st.roles, {});
   assert.equal(V.maxFails(st, { team: [0, 1, 2] }), 2);
 });
+
+test('new proposal starts with the leader in the team', () => {
+  const st = game(5, { leader: '2' });
+  assert.deepEqual(V.current(st).team, [2]);
+  st.draft.leader = 4;
+  assert.deepEqual(V.current(st).team, [4]); // следва лидера, докато отборът не е пипан
+  st.draft.team = [];
+  assert.deepEqual(V.current(st).team, []); // лидерът може да се махне
+  st.draft.team = [0, 1]; st.draft.votes = all(st, false); V.saveRound(st, false);
+  assert.deepEqual(V.current(st).team, [0]); // следващият лидер
+});
