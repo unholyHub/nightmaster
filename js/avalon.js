@@ -1,4 +1,4 @@
-// Авалон: записки на играч. Без DOM. Пазят се само предложенията; всичко друго се извежда от тях.
+// Авалон: записки на играч или водене на играта. Без DOM. Пазят се само предложенията; всичко друго се извежда от тях.
 
 export const EVIL_COUNT = { 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4 };
 
@@ -23,7 +23,7 @@ export const ROLES = {
 };
 
 export const OPTIONAL = ['percival', 'mordred', 'morgana', 'oberon'];
-export const defaultOptions = () => ({ percival: false, mordred: false, morgana: false, oberon: false, lady: false, targeting: false, leader: '', me: '', mySide: '' });
+export const defaultOptions = () => ({ percival: false, mordred: false, morgana: false, oberon: false, lady: false, targeting: false, leader: '', me: '', mySide: '', mode: 'player', roles: {} });
 
 export function composition(n, opts) {
   const evil = EVIL_COUNT[n];
@@ -64,10 +64,13 @@ export function revealScript(opts) {
 }
 
 export function newNotes(names, opts) {
+  const host = opts.mode === 'host';
   return {
-    v: 2, game: 'avalon', opts: { ...opts },
+    v: 2, game: 'avalon', mode: host ? 'host' : 'player', opts: { ...opts, roles: undefined },
+    roles: host ? Object.fromEntries(Object.entries(opts.roles || {}).map(([i, k]) => [Number(i), k])) : {},
+    assassination: null,
     players: names.map((name, id) => ({ id, name })),
-    me: opts.me === '' ? null : Number(opts.me),
+    me: host || opts.me === '' ? null : Number(opts.me),
     firstLeader: opts.leader === '' ? 0 : Number(opts.leader),
     rounds: [], draft: emptyDraft(), marks: {}, notes: {}, lady: [],
   };
@@ -106,7 +109,8 @@ export function current(st) {
 
 // Одобрена мисия, за която още не са записани картите.
 export const awaiting = (st) => st.rounds.findIndex((r) => r.approved && r.fails === null);
-export const maxFails = (st, r) => Math.min(r.team.length, EVIL_COUNT[st.players.length]);
+// Водещият знае ролите, затова „Провал“ могат да са най-много колкото са злите в отбора.
+export const maxFails = (st, r) => (isHost(st) ? evilIn(st, r.team) : Math.min(r.team.length, EVIL_COUNT[st.players.length]));
 
 // Изходът се записва чак когато всички са гласували, и само ако съвпада с гласовете.
 export function canSave(st, approved) {
@@ -148,6 +152,8 @@ export function removeRound(st, index) {
 }
 
 export function status(st) {
+  const w = isHost(st) ? winner(st) : null;
+  if (w) return w.text;
   const done = missions(st).filter(Boolean);
   if (done.filter((m) => !m.success).length >= 3) return 'Три провалени мисии – злите печелят.';
   if (done.filter((m) => m.success).length >= 3) return 'Три успешни мисии – Убиецът търси Мерлин.';
@@ -198,6 +204,73 @@ export function addLady(st, from, to, said) {
   if (!x.available || from === to || x.held.includes(to) || (x.fixed && from !== x.holder)) return false;
   st.lady.push({ from, to, said });
   return true;
+}
+
+/* ---------- Режим „водещ“ ---------- */
+
+export const isHost = (st) => st.mode === 'host';
+export const sideOf = (role) => (ROLES[role]?.side === 'good' ? 'good' : 'evil');
+export const evilIn = (st, team) => team.filter((id) => sideOf(st.roles[id]) === 'evil').length;
+export const withRole = (st, role) => st.players.filter((p) => st.roles[p.id] === role).map((p) => p.id);
+
+// Всички карти с роли за n играчи, по реда на composition.
+export function roleCards(n, opts) {
+  return Object.entries(composition(n, opts).list).flatMap(([k, c]) => Array(c).fill(k));
+}
+
+// Раздаване на случаен принцип: { индекс на играч: роля }.
+export function dealRoles(n, opts, rnd = Math.random) {
+  const cards = roleCards(n, opts);
+  for (let i = cards.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rnd() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  return Object.fromEntries(cards.map((k, i) => [i, k]));
+}
+
+// Ролите са пълни и съвпадат със състава.
+export function rolesValid(n, opts, roles) {
+  if (!composition(n, opts).valid) return false;
+  const given = Array.from({ length: n }, (_, i) => roles?.[i]).filter(Boolean).sort();
+  return given.length === n && given.join() === roleCards(n, opts).sort().join();
+}
+
+// Кой кого вижда в началото. Само за екрана на водещия.
+export function sightings(st) {
+  const evil = st.players.filter((p) => sideOf(st.roles[p.id]) === 'evil').map((p) => p.id);
+  const merlin = withRole(st, 'merlin');
+  return {
+    evilTogether: evil.filter((id) => st.roles[id] !== 'oberon'),
+    merlinSees: evil.filter((id) => st.roles[id] !== 'mordred'),
+    percivalSees: [...merlin, ...withRole(st, 'morgana')].sort((a, b) => a - b),
+  };
+}
+
+export const missionsDone = (st) => {
+  const done = missions(st).filter(Boolean);
+  return { ok: done.filter((m) => m.success).length, bad: done.filter((m) => !m.success).length };
+};
+
+export const needsAssassin = (st) => isHost(st) && missionsDone(st).ok >= 3 && missionsDone(st).bad < 3 && !st.assassination;
+
+// Убиецът посочва кого смята за Мерлин; след това играта е приключила.
+export function assassinate(st, target) {
+  if (!needsAssassin(st) || !st.players[target]) return false;
+  st.assassination = { target, hit: st.roles[target] === 'merlin' };
+  return true;
+}
+
+// Победител в режим „водещ“: null, докато играта не е приключила.
+export function winner(st) {
+  const { ok, bad } = missionsDone(st);
+  if (bad >= 3) return { side: 'evil', text: 'Три провалени мисии – злите печелят.' };
+  if (rejects(st) >= 5) return { side: 'evil', text: 'Пет отхвърлени отбора поред – злите печелят.' };
+  if (ok >= 3 && st.assassination) {
+    return st.assassination.hit
+      ? { side: 'evil', text: 'Убиецът позна Мерлин – злите печелят.' }
+      : { side: 'good', text: 'Убиецът не позна Мерлин – добрите печелят.' };
+  }
+  return null;
 }
 
 /* ---------- Анализ на поведението ---------- */

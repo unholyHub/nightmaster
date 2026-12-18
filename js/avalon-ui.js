@@ -1,4 +1,4 @@
-// Екрани и действия на записките за Авалон. Общите помощни функции идват от app.js през ctx.
+// Екрани и действия за Авалон: записки на играч и режим „водещ“. Общите помощни функции идват от app.js през ctx.
 import * as V from './avalon.js';
 import { OK, FAIL, UP, DOWN } from './icons.js';
 
@@ -14,6 +14,8 @@ export function createAvalon(ctx) {
   const list = (ids) => ids.map(label).join(', ');
   const ids = () => st().players.map((p) => p.id);
   const mark = (id) => (st().marks[id] ? `mark-${st().marks[id]}` : '');
+  const host = () => V.isHost(st());
+  const roleTag = (k) => (k ? `<span class="tag ${V.ROLES[k].side}">${V.ROLES[k].name}</span>` : '<span class="tag">?</span>');
 
   const chips = (selected, act, extra = () => '') => `<div class="grid">${ids().map((id) => `
     <button class="chip ${mark(id)} ${selected.includes(id) ? 'on' : ''}" data-act="${act}" data-arg="${id}"><b>${label(id)}</b>${extra(id)}</button>`).join('')}</div>`;
@@ -26,17 +28,39 @@ export function createAvalon(ctx) {
     const n = names.length;
     const evil = V.EVIL_COUNT[n];
     const check = (key, text) => `<label class="check"><input type="checkbox" data-change="avOption" data-arg="${key}" ${o[key] ? 'checked' : ''}><span>${text}</span></label>`;
+    const isHostMode = o.mode === 'host';
+    const comp = V.composition(n, o);
+    const ready = comp.valid && (!isHostMode || V.rolesValid(n, o, o.roles));
     return `<h2>Авалон · ${n} играчи</h2>
+      <div class="tabs two">${btn('avMode', 'Играч: записки', isHostMode ? '' : 'primary', 'player')}${btn('avMode', 'Водещ', isHostMode ? 'primary' : '', 'host')}</div>
+      <p class="muted">${isHostMode ? 'Знаеш ролите на всички: раздаваш ги, четеш репликите за началото, водиш мисиите и Убиеца.' : 'Играеш и си водиш записки за отборите, гласовете и мисиите.'}</p>
       <p>Добри: <b>${n - evil}</b> · Зли: <b>${evil}</b></p>
-      <label class="field">Кой си ти<select data-change="avMe">${playerOptions(names, o.me, 'не отбелязвай')}</select></label>
-      ${o.me !== '' ? `<label class="field">Моят отбор<select data-change="avSide">${[['', 'не знам / не казвам'], ['good', 'добър'], ['evil', 'зъл']].map(([k, t]) => `<option value="${k}" ${o.mySide === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      ${isHostMode ? '' : `<label class="field">Кой си ти<select data-change="avMe">${playerOptions(names, o.me, 'не отбелязвай')}</select></label>
+      ${o.me !== '' ? `<label class="field">Моят отбор<select data-change="avSide">${[['', 'не знам / не казвам'], ['good', 'добър'], ['evil', 'зъл']].map(([k, t]) => `<option value="${k}" ${o.mySide === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}
       <label class="field">Първи лидер<select data-change="avLeader">${playerOptions(names, o.leader || 0)}</select></label>
       <h3>Персонажи в играта</h3>
       ${V.OPTIONAL.map((k) => check(k, V.ROLES[k].name)).join('')}
+      ${comp.valid ? '' : '<p class="warnText">Твърде много специални зли за този брой играчи.</p>'}
       <h3>Варианти</h3>
       ${check('lady', 'Дамата от езерото')}
       ${check('targeting', 'Планиране (мисиите са в произволен ред)')}
-      <div class="nav">${btn('players', '← Играчи')}${btn('avBegin', 'Започни', 'primary')}</div>`;
+      ${isHostMode && comp.valid ? hostRoles(names, o) : ''}
+      <div class="nav">${btn('players', '← Играчи')}${btn('avBegin', 'Започни', 'primary', '', !ready)}</div>`;
+  }
+
+  // Раздаване на ролите от водещия: на случаен принцип или на ръка, според картите, които са изтеглили.
+  function hostRoles(names, o) {
+    const n = names.length;
+    const cards = V.composition(n, o).list;
+    const roles = o.roles || {};
+    const left = (k) => cards[k] - names.filter((_, i) => roles[i] === k).length;
+    return `<h3>Роли</h3>
+      <p class="muted">${Object.entries(cards).map(([k, c]) => `${V.ROLES[k].name}${c > 1 ? ` ×${c}` : ''}`).join(', ')}</p>
+      <div class="wrap">${btn('avDeal', '🎲 Раздай на случаен принцип', 'small')}${btn('avClearRoles', 'Изчисти', 'small')}</div>
+      <ul class="list">${names.map((name, i) => `<li><span>${i + 1}. ${esc(name)}</span><select data-change="avRole" data-arg="${i}">
+        <option value="">избери…</option>${Object.keys(cards).filter((k) => roles[i] === k || left(k) > 0).map((k) => `<option value="${k}" ${roles[i] === k ? 'selected' : ''}>${V.ROLES[k].name}</option>`).join('')}
+      </select></li>`).join('')}</ul>
+      ${V.rolesValid(n, o, roles) ? '' : '<p class="muted">Попълни ролите на всички, за да започнеш.</p>'}`;
   }
 
   function board() {
@@ -56,6 +80,7 @@ export function createAvalon(ctx) {
     if (waiting >= 0 && s.draft.edit === null) {
       const r = s.rounds[waiting];
       return `<div class="card"><h3>Мисия ${r.mission + 1}: колко карти „Провал“?</h3><p>${list(r.team)}</p>
+        ${host() ? `<p class="muted">Зли в отбора: <b>${V.evilIn(s, r.team)}</b>${V.evilIn(s, r.team) ? '' : '. Мисията е успешна.'}</p>` : ''}
         <div class="wrap">${Array.from({ length: V.maxFails(s, r) + 1 }, (_, i) => btn('avFails', i, '', `${waiting}:${i}`)).join('')}</div></div>`;
     }
     const d = V.current(s);
@@ -95,7 +120,7 @@ export function createAvalon(ctx) {
     const x = V.ladyState(s);
     // Само последната проверка може да се изтрие, за да остане веригата вярна.
     const done = `<h3>🌊 Дамата от езерото</h3>
-      <ul class="list">${s.lady.map((l, i) => `<li><span>${label(l.from)} провери ${label(l.to)}${l.said ? ` и каза: <b>${MARKS[l.said]}</b>` : ''}</span>${i === s.lady.length - 1 ? btn('avLadyRemove', '✕', 'small', i) : ''}</li>`).join('')}</ul>`;
+      <ul class="list">${s.lady.map((l, i) => `<li><span>${label(l.from)} провери ${label(l.to)}${l.said ? ` и каза: <b>${MARKS[l.said]}</b>` : ''}${host() ? ` <small class="muted">(всъщност: ${MARKS[V.sideOf(s.roles[l.to])]})</small>` : ''}</span>${i === s.lady.length - 1 ? btn('avLadyRemove', '✕', 'small', i) : ''}</li>`).join('')}</ul>`;
     if (!x.available) {
       const wait = !V.status(s) && x.after ? `Следващата проверка е след приключена мисия ${x.after}.` : 'Няма повече проверки.';
       return `${done}<p class="muted">Дамата е у <b>${label(x.holder)}</b>. ${wait}</p>`;
@@ -107,12 +132,57 @@ export function createAvalon(ctx) {
     return `${done}
       ${x.fixed ? `<p>Проверява: <b>${label(from)}</b></p>` : `<label class="field">Кой държи Дамата<select data-change="avLady" data-arg="from">${playerOptions(names, from)}</select></label>`}
       <label class="field">Кого проверява<select data-change="avLady" data-arg="to"><option value="">избери…</option>${targets.map((id) => `<option value="${id}" ${String(draft.to) === String(id) ? 'selected' : ''}>${label(id)}</option>`).join('')}</select></label>
+      ${host() && ready ? `<p>Покажи на ${label(from)}: <b>${MARKS[V.sideOf(s.roles[+draft.to])]}</b></p>` : ''}
       <label class="field">Какво обяви<select data-change="avLady" data-arg="said">${['', 'good', 'evil'].map((k) => `<option value="${k}" ${draft.said === k ? 'selected' : ''}>${k ? MARKS[k] : 'нищо'}</option>`).join('')}</select></label>
       ${btn('avLadyAdd', 'Запиши проверката', '', '', !ready)}`;
   }
 
-  const gameTab = () => `${entry()}${roundList()}${ladySection()}
-    <details><summary>Репликите за началото на играта</summary>${V.revealScript(st().opts).map(sayBox).join('')}</details>`;
+  const gameTab = () => `${host() ? hostTop() : entry()}${roundList()}${ladySection()}
+    <details ${host() && !st().rounds.length ? 'open' : ''}><summary>Репликите за началото на играта</summary>${V.revealScript(st().opts).map(sayBox).join('')}${host() ? sightingsCard() : ''}</details>`;
+
+  /* ---------- Режим „водещ“ ---------- */
+
+  function hostTop() {
+    const s = st();
+    const w = V.winner(s);
+    if (w) return finalCard(w);
+    if (V.needsAssassin(s)) {
+      const assassin = V.withRole(s, 'assassin')[0];
+      const target = ui().target ?? null;
+      return `<div class="card secret"><h3>Убиецът посочва Мерлин</h3>
+        <p>Злите се съвещават. Убиецът ${assassin !== undefined ? label(assassin) : ''} посочва кого смята за Мерлин.</p>
+        <div class="grid">${ids().filter((id) => id !== assassin).map((id) => `<button class="chip ${target === id ? 'on' : ''}" data-act="avTarget" data-arg="${id}"><b>${label(id)}</b></button>`).join('')}</div>
+        ${btn('avAssassinate', 'Запиши избора', 'primary', '', target === null)}</div>`;
+    }
+    return entry();
+  }
+
+  function finalCard(w) {
+    const s = st();
+    const a = s.assassination;
+    return `<div class="card win"><h3>${w.side === 'good' ? 'Победа за добрите' : 'Победа за злите'}</h3><p>${w.text}</p>
+      ${a ? `<p>Убиецът посочи ${label(a.target)}.</p>` : ''}
+      <ul class="list">${ids().map((id) => `<li><span>${label(id)}</span>${roleTag(s.roles[id])}</li>`).join('')}</ul></div>`;
+  }
+
+  function sightingsCard() {
+    const s = st();
+    const x = V.sightings(s);
+    const merlin = V.withRole(s, 'merlin');
+    const percival = V.withRole(s, 'percival');
+    const oberon = V.withRole(s, 'oberon');
+    return `<div class="card secret"><h3>Кой кого вижда</h3>
+      <p>Злите се виждат: <b>${list(x.evilTogether) || '–'}</b>${oberon.length ? `<br><small class="muted">Оберон (${list(oberon)}) не ги вижда.</small>` : ''}</p>
+      <p>Мерлин (${list(merlin)}) вижда: <b>${list(x.merlinSees) || '–'}</b></p>
+      ${percival.length ? `<p>Пърсивал (${list(percival)}) вижда: <b>${list(x.percivalSees)}</b></p>` : ''}</div>`;
+  }
+
+  function rolesTab() {
+    const s = st();
+    const group = (side, title) => `<h3>${title}</h3><ul class="list">${ids().filter((id) => V.sideOf(s.roles[id]) === side)
+      .map((id) => `<li><span>${label(id)}</span>${roleTag(s.roles[id])}</li>`).join('')}</ul>`;
+    return `<p class="muted">Скрий екрана с 🙈, когато го оставяш на масата.</p>${group('good', 'Добри')}${group('evil', 'Зли')}${sightingsCard()}`;
+  }
 
   function tableTab() {
     const s = st();
@@ -158,9 +228,11 @@ export function createAvalon(ctx) {
   }
 
   function view() {
-    const tab = ui().tab || 'game';
-    const tabs = { game: ['Игра', gameTab], table: ['Таблица', tableTab], players: ['Играчи', playersTab], analysis: ['Анализ', analysisTab] };
-    return `${board()}<div class="tabs four">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
+    const tabs = host()
+      ? { game: ['Игра', gameTab], table: ['Таблица', tableTab], roles: ['Роли', rolesTab] }
+      : { game: ['Игра', gameTab], table: ['Таблица', tableTab], players: ['Играчи', playersTab], analysis: ['Анализ', analysisTab] };
+    const tab = tabs[ui().tab] ? ui().tab : 'game';
+    return `${board()}<div class="tabs ${host() ? '' : 'four'}">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
       ${tabs[tab][1]()}
       <div class="nav">${btn('back', '↶ Отмени', '', '', !ctx.app().history.length)}${btn('finish', 'Нова игра')}</div>`;
   }
@@ -177,6 +249,7 @@ export function createAvalon(ctx) {
       if (app.st && !confirm('Има незавършена игра. Да я заменя ли?')) return;
       const o = options();
       const n = app.setup.names.length;
+      if (o.mode === 'host' && !V.rolesValid(n, o, o.roles)) return;
       app.st = V.newNotes(app.setup.names, { ...o, me: Number(o.me) < n ? o.me : '', leader: Number(o.leader) < n ? o.leader : '' });
       app.history = [];
       app.screen = 'game';
@@ -230,10 +303,29 @@ export function createAvalon(ctx) {
       });
     },
     avLadyRemove(i) { change((s) => s.lady.splice(+i, 1)); },
+    avMode(mode) { options().mode = mode; },
+    avDeal() {
+      const o = options();
+      if (Object.values(o.roles || {}).some(Boolean) && !confirm('Да раздам ли ролите наново?')) return;
+      o.roles = V.dealRoles(ctx.app().setup.names.length, o);
+    },
+    avClearRoles() { options().roles = {}; },
+    avTarget(id) { ui().target = ui().target === +id ? null : +id; },
+    avAssassinate() {
+      const target = ui().target;
+      if (target === null || target === undefined) return;
+      change((s) => V.assassinate(s, target));
+      ui().target = null;
+    },
   };
 
   const changes = {
-    avOption(_, el) { options()[el.dataset.arg] = el.checked; },
+    avOption(_, el) {
+      const o = options();
+      o[el.dataset.arg] = el.checked;
+      if (V.OPTIONAL.includes(el.dataset.arg)) o.roles = {}; // съставът се промени
+    },
+    avRole(v, el) { (options().roles ||= {})[el.dataset.arg] = v; },
     avMe(v) { options().me = v; if (v === '') options().mySide = ''; },
     avSide(v) { options().mySide = v; },
     avLeader(v) { options().leader = v; },

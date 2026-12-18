@@ -103,3 +103,65 @@ test('analysis: opposing the only team that failed looks better than approving i
   const a = V.analyze(st);
   assert.ok(a.players[3].p < a.players[2].p);
 });
+
+/* ---------- Режим „водещ“ ---------- */
+
+const hostGame = (n, opts = {}) => {
+  const o = { ...V.defaultOptions(), ...opts, mode: 'host' };
+  o.roles = V.dealRoles(n, o, () => 0.5);
+  return V.newNotes(Array.from({ length: n }, (_, i) => `P${i}`), o);
+};
+
+test('host: dealt roles match the composition', () => {
+  const o = { ...V.defaultOptions(), percival: true, morgana: true };
+  const roles = V.dealRoles(7, o);
+  assert.ok(V.rolesValid(7, o, roles));
+  assert.equal(Object.values(roles).filter((k) => V.sideOf(k) === 'evil').length, 3);
+  assert.equal(V.rolesValid(7, o, { ...roles, 0: 'merlin', 1: 'merlin' }), false);
+  assert.equal(V.rolesValid(7, o, { 0: 'merlin' }), false);
+});
+
+test('host: fails are limited by evil players in the team', () => {
+  const st = hostGame(5);
+  const good = st.players.filter((p) => V.sideOf(st.roles[p.id]) === 'good').map((p) => p.id);
+  const evil = st.players.filter((p) => V.sideOf(st.roles[p.id]) === 'evil').map((p) => p.id);
+  st.draft.team = good.slice(0, 2); st.draft.votes = all(st, true); V.saveRound(st, true);
+  assert.equal(V.setFails(st, 0, 1), false);
+  assert.ok(V.setFails(st, 0, 0));
+  st.draft.team = [good[0], evil[0], evil[1]]; st.draft.votes = all(st, true); V.saveRound(st, true);
+  assert.ok(V.setFails(st, 1, 2));
+});
+
+test('host: assassin decides the game after three successes', () => {
+  const st = hostGame(5);
+  const good = st.players.filter((p) => V.sideOf(st.roles[p.id]) === 'good').map((p) => p.id);
+  const merlin = V.withRole(st, 'merlin')[0];
+  const other = good.find((id) => id !== merlin);
+  assert.equal(V.assassinate(st, merlin), false); // още е рано
+  [2, 3, 2].forEach((size) => { st.draft.team = good.slice(0, size); st.draft.votes = all(st, true); V.saveRound(st, true); V.setFails(st, st.rounds.length - 1, 0); });
+  assert.ok(V.needsAssassin(st));
+  assert.equal(V.winner(st), null);
+  const miss = structuredClone(st);
+  assert.ok(V.assassinate(miss, other));
+  assert.equal(V.winner(miss).side, 'good');
+  assert.ok(V.assassinate(st, merlin));
+  assert.equal(V.winner(st).side, 'evil');
+  assert.equal(V.assassinate(st, other), false);
+});
+
+test('host: sightings hide Mordred from Merlin and Oberon from the evil', () => {
+  const st = hostGame(10, { mordred: true, oberon: true, percival: true, morgana: true });
+  const x = V.sightings(st);
+  const [mordred] = V.withRole(st, 'mordred');
+  const [oberon] = V.withRole(st, 'oberon');
+  assert.ok(!x.merlinSees.includes(mordred) && x.merlinSees.includes(oberon));
+  assert.ok(!x.evilTogether.includes(oberon) && x.evilTogether.includes(mordred));
+  assert.equal(x.percivalSees.length, 2);
+});
+
+test('player notes are unchanged by the host fields', () => {
+  const st = game(5);
+  assert.equal(st.mode, 'player');
+  assert.deepEqual(st.roles, {});
+  assert.equal(V.maxFails(st, { team: [0, 1, 2] }), 2);
+});

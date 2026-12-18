@@ -85,7 +85,7 @@ const isAvalon = () => (app.st && app.screen === 'game' ? app.st.game : app.setu
 function viewHome() {
   return `<section class="hero"><div class="moon"></div><h1>NightMaster</h1><p>Помощник на водещия</p></section>
     ${app.st ? btn('resume', '▶ Продължи играта', 'primary big') : ''}
-    ${[...Object.entries(GAMES), ['avalon', { title: 'Авалон', subtitle: 'Записки за играч: отбори, гласове, мисии' }]].map(([id, g]) => `<button class="card pick" data-act="game" data-arg="${id}"><b>${g.title}</b><small>${g.subtitle}</small></button>`).join('')}
+    ${[...Object.entries(GAMES), ['avalon', { title: 'Авалон', subtitle: 'Записки за играч или водене на играта' }]].map(([id, g]) => `<button class="card pick" data-act="game" data-arg="${id}"><b>${g.title}</b><small>${g.subtitle}</small></button>`).join('')}
     ${btn('modal', '📖 Справка за ролите', '', 'help')}`;
 }
 
@@ -516,7 +516,7 @@ function render() {
     body = { night: viewNight, day: viewDay, dayEnd: viewDayEnd, over: viewOver }[st.phase]();
   } else body = (VIEWS[app.screen] || viewHome)();
 
-  const header = `<header>${btn('home', '⌂', 'small')}<span>${st && app.screen === 'game' ? GAME_TITLES[st.game] : ''}</span><span>
+  const header = `<header>${btn('home', '⌂', 'small')}<span>${st && app.screen === 'game' ? GAME_TITLES[st.game] + (st.mode === 'host' ? ' · водещ' : '') : ''}</span><span>
     ${st && app.screen === 'game' ? btn('hide', '🙈', 'small') + (st.game === 'avalon' ? '' : btn('modal', '📜', 'small', 'log')) : ''}
     ${btn('modal', '📖', 'small', 'help')}${btn('modal', '⚙️', 'small', 'settings')}</span></header>`;
   const cover = ui.hidden ? '<button class="cover" data-act="hide">🌙<small>Докосни, за да покажеш</small></button>' : '';
