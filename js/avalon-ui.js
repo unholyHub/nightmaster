@@ -68,8 +68,10 @@ export function createAvalon(ctx) {
     const done = V.missions(s);
     const now = V.current(s).mission;
     const r = V.rejects(s);
-    return `<div class="quests">${done.map((m, i) => `<div class="quest ${m ? (m.success ? 'ok' : 'bad') : ''} ${!m && i === now ? 'current' : ''}">
-        <b>${m ? (m.success ? OK : FAIL) : V.teamSize(s, i)}</b><small>${i + 1}${V.failsNeeded(s, i) === 2 ? ' · 2×' : ''}</small></div>`).join('')}</div>
+    // При водещия кръгчето отваря мисията в раздел „Мисии“.
+    const link = (i) => host() && s.rounds.some((r) => r.mission === i);
+    return `<div class="quests">${done.map((m, i) => `<${link(i) ? `button data-act="avMission" data-arg="${i}" aria-label="Виж мисия ${i + 1}"` : 'div'} class="quest ${m ? (m.success ? 'ok' : 'bad') : ''} ${!m && i === now ? 'current' : ''}">
+        <b>${m ? (m.success ? OK : FAIL) : V.teamSize(s, i)}</b><small>${i + 1}${V.failsNeeded(s, i) === 2 ? ' · 2×' : ''}</small></${link(i) ? 'button' : 'div'}>`).join('')}</div>
       <p class="rejects">Отхвърлени поред: ${[0, 1, 2, 3, 4].map((i) => `<i class="${i < r ? 'on' : ''}"></i>`).join('')} ${r}/5</p>
       ${V.status(s) ? `<p class="warnText">${V.status(s)}</p>` : ''}`;
   }
@@ -137,7 +139,7 @@ export function createAvalon(ctx) {
       ${btn('avLadyAdd', 'Запиши проверката', '', '', !ready)}`;
   }
 
-  const gameTab = () => `${host() ? hostTop() : entry()}${roundList()}${ladySection()}
+  const gameTab = () => `${host() ? hostTop() : `${entry()}${roundList()}`}${ladySection()}
     <details ${host() && !st().rounds.length ? 'open' : ''}><summary>Репликите за началото на играта</summary>${V.revealScript(st().opts).map(sayBox).join('')}${host() ? sightingsCard() : ''}</details>`;
 
   /* ---------- Режим „водещ“ ---------- */
@@ -155,6 +157,32 @@ export function createAvalon(ctx) {
         ${btn('avAssassinate', 'Запиши избора', 'primary', '', target === null)}</div>`;
     }
     return entry();
+  }
+
+  // Мисиите поред: най-отгоре изиграният отбор, под него отхвърлените предложения, сгънати на по един ред.
+  function missionsTab() {
+    const s = st();
+    const groups = V.byMission(s);
+    if (!groups.length) return '<p class="muted">Още няма записани предложения.</p>';
+    const now = V.winner(s) || V.needsAssassin(s) ? -1 : V.current(s).mission;
+    const team = (r) => `<div class="wrap">${r.team.map((id) => `<span class="who ${V.sideOf(s.roles[id]) === 'evil' ? 'evil' : ''}">${label(id)}</span>`).join('')}</div>`;
+    const votes = (r, yes) => ids().filter((id) => r.votes[id] === yes);
+    const score = (r) => `<span class="score">${UP} ${votes(r, true).length} ${DOWN} ${votes(r, false).length}</span>`;
+    const names = (r) => `<p>${UP} ${list(votes(r, true)) || '–'}</p><p>${DOWN} ${list(votes(r, false)) || '–'}</p>`;
+    const tools = (r) => `<div class="wrap">${btn('avEdit', `${ic('edit')} Поправи`, 'small', r.index)}${btn('avRemove', `${ic('close')} Изтрий`, 'small', r.index)}</div>`;
+    const result = ({ mission, result: m, approved }) => {
+      if (m) return `${m.success ? 'Успех' : 'Провал'} · карти „Провал“: ${m.fails}`;
+      if (approved.length) return 'Чака картите от мисията';
+      return mission === now ? 'Сега се избира отбор' : 'Няма одобрен отбор';
+    };
+    return `<p class="muted"><span class="who evil">Червено</span> = зъл играч. Докосни ред, за да видиш кой как е гласувал.</p>
+      ${groups.map((g) => `<section class="card mission" id="mission-${g.mission}">
+        <div class="head">${g.result ? (g.result.success ? OK : FAIL) : ''}<div><h3>Мисия ${g.mission + 1}</h3><small>${result(g)}</small></div></div>
+        ${g.approved.map((r) => `${team(r)}
+          <details><summary><span>Лидер <b>${label(r.leader)}</b></span>${score(r)}${ic('chevDown')}</summary>${names(r)}${tools(r)}</details>`).join('')}
+        ${g.rejected.length ? `<h4>Отхвърлени отбори: ${g.rejected.length}</h4>
+          ${g.rejected.map((r) => `<details><summary><span>Лидер <b>${label(r.leader)}</b></span>${score(r)}${ic('chevDown')}</summary>${team(r)}${names(r)}${tools(r)}</details>`).join('')}` : ''}
+      </section>`).join('')}`;
   }
 
   function finalCard(w) {
@@ -229,10 +257,10 @@ export function createAvalon(ctx) {
 
   function view() {
     const tabs = host()
-      ? { game: ['Игра', gameTab], table: ['Таблица', tableTab], roles: ['Роли', rolesTab] }
+      ? { game: ['Игра', gameTab], missions: ['Мисии', missionsTab], table: ['Таблица', tableTab], roles: ['Роли', rolesTab] }
       : { game: ['Игра', gameTab], table: ['Таблица', tableTab], players: ['Играчи', playersTab], analysis: ['Анализ', analysisTab] };
     const tab = tabs[ui().tab] ? ui().tab : 'game';
-    return `${board()}<div class="tabs ${host() ? '' : 'four'}">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
+    return `${board()}<div class="tabs four">${Object.entries(tabs).map(([k, [text]]) => btn('avTab', text, k === tab ? 'primary' : '', k)).join('')}</div>
       ${tabs[tab][1]()}
       <div class="nav">${btn('back', `${ic('undo')} Отмени`, '', '', !ctx.app().history.length)}${btn('finish', 'Нова игра')}</div>`;
   }
@@ -242,6 +270,9 @@ export function createAvalon(ctx) {
     ctx.snapshot();
     fn(st());
   };
+
+  // Поправката при водещия започва от „Мисии“ и се връща там, освен ако играта чака карти „Провал“.
+  const backToMissions = () => { if (host() && V.awaiting(st()) < 0) ui().tab = 'missions'; };
 
   const actions = {
     avBegin() {
@@ -256,6 +287,11 @@ export function createAvalon(ctx) {
       ctx.resetUi();
     },
     avTab(tab) { ui().tab = tab; },
+    avMission(i) {
+      ui().tab = 'missions';
+      // Екранът се прерисува след действието, затова превъртаме в следващия кадър.
+      requestAnimationFrame(() => document.getElementById(`mission-${i}`)?.scrollIntoView({ block: 'start' }));
+    },
     avTeam(id) {
       change((s) => {
         const d = V.current(s);
@@ -280,10 +316,14 @@ export function createAvalon(ctx) {
         else s.draft.votes = which ? Object.fromEntries(s.players.map((p) => [p.id, which === 'yes'])) : {};
       });
     },
-    avSave(which) { change((s) => V.saveRound(s, which === 'yes')); },
-    avCancel() { change((s) => { s.draft = V.emptyDraft(); }); },
+    avSave(which) {
+      const edited = V.current(st()).edit !== null;
+      change((s) => V.saveRound(s, which === 'yes'));
+      if (edited) backToMissions();
+    },
+    avCancel() { change((s) => { s.draft = V.emptyDraft(); }); backToMissions(); },
     avFails(arg) { const [i, n] = arg.split(':').map(Number); change((s) => V.setFails(s, i, n)); },
-    avEdit(i) { change((s) => V.editRound(s, +i)); window.scrollTo(0, 0); },
+    avEdit(i) { change((s) => V.editRound(s, +i)); ui().tab = 'game'; window.scrollTo(0, 0); },
     avRemove(i) { if (confirm(`Да изтрия ли предложение ${+i + 1}?`)) change((s) => V.removeRound(s, +i)); },
     avMark(arg) {
       const [id, k] = arg.split(':');

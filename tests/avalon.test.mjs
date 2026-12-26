@@ -176,3 +176,13 @@ test('new proposal starts with the leader in the team', () => {
   st.draft.team = [0, 1]; st.draft.votes = all(st, false); V.saveRound(st, false);
   assert.deepEqual(V.current(st).team, [0]); // следващият лидер
 });
+
+test('missions group their proposals and keep the original index', () => {
+  const st = game(5);
+  add(st, false); add(st, true, 0); add(st, false); add(st, false);
+  const x = V.byMission(st);
+  assert.deepEqual(x.map((m) => m.mission), [0, 1]);
+  assert.deepEqual([x[0].approved[0].index, x[0].rejected[0].index, x[0].result.success], [1, 0, true]);
+  assert.deepEqual(x[1].rejected.map((r) => r.index), [2, 3]);
+  assert.equal(x[1].result, null);
+});

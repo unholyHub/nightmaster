@@ -96,6 +96,16 @@ export function rejects(st) {
   return n;
 }
 
+// Предложенията, групирани по мисия (по номер на мисията), без мисиите, за които още няма предложение.
+// index е мястото в st.rounds, за поправка и изтриване.
+export function byMission(st) {
+  const done = missions(st);
+  return done.map((result, mission) => {
+    const all = st.rounds.map((r, index) => ({ ...r, index })).filter((r) => r.mission === mission);
+    return { mission, result, approved: all.filter((r) => r.approved), rejected: all.filter((r) => !r.approved) };
+  }).filter((m) => m.approved.length || m.rejected.length);
+}
+
 export function nextLeader(st) {
   const last = st.rounds[st.rounds.length - 1];
   return last ? (last.leader + 1) % st.players.length : st.firstLeader;
